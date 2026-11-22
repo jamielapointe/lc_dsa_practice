@@ -115,3 +115,5 @@ leet_code_add_library(valid_parentheses SOURCES valid_parentheses.cpp)
 leet_code_add_library(merge_sorted_array SOURCES merge_sorted_array.cpp)
 
 leet_code_add_library(kth_largest_element_in_a_stream SOURCES kth_largest_element_in_a_stream.cpp)
+
+leet_code_add_library(number_of_recent_calls SOURCES number_of_recent_calls.cpp)

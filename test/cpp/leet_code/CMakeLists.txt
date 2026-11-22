@@ -101,3 +101,9 @@ add_project_test(
     SOURCES kth_largest_element_in_a_stream_test.cpp
     LIBS leet_code::kth_largest_element_in_a_stream
 )
+
+add_project_test(
+    number_of_recent_calls_test
+    SOURCES number_of_recent_calls_test.cpp
+    LIBS leet_code::number_of_recent_calls
+)
