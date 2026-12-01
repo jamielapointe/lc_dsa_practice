@@ -21,6 +21,13 @@ from typing import cast
 import pytest
 import yaml
 
+from nebius_prep.catalog import (
+    language_support_note,
+    list_problems,
+    recommend_problems,
+)
+from nebius_prep.katas import generate_kata
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 NEBIUS_PLUGIN_DIR = REPO_ROOT / ".agents" / "plugins" / "nebius"
@@ -67,6 +74,7 @@ EXPECTED_TOP_LEVEL_CALLABLES = (
     "main",
     "recommend_problems",
     "scan_corpus",
+    "select_mock_pair",
 )
 
 
@@ -290,6 +298,30 @@ class TestNebiusPluginBundle:
             assert public_callables, (
                 f"Expected {mod_name} to expose public callable/class APIs"
             )
+
+    def test_nebius_catalog_supports_premium_and_go_127(self, tmp_path: Path) -> None:
+        """Verify catalog exposes Free + LeetCode Premium problems and Go 1.27+ target."""
+        all_problems = list_problems()
+        free_problems = list_problems(include_paid=False)
+        paid_ids = {item.frontend_id for item in all_problems if item.is_paid_only}
+
+        assert len(free_problems) >= 36
+        assert len(paid_ids) >= 15
+        assert {253, 269, 362, 1242}.issubset(paid_ids)
+        assert all(not item.is_paid_only for item in free_problems)
+        assert any(item.is_paid_only for item in recommend_problems(count=5))
+        assert all(
+            not item.is_paid_only
+            for item in recommend_problems(count=5, include_paid=False)
+        )
+        assert "Go 1.27+" in language_support_note("go")
+        bundle = generate_kata(
+            "fencing-token-cas-lease",
+            language="go",
+            output_dir=tmp_path,
+        )
+        go_mod = (bundle.output_dir / "go.mod").read_text(encoding="utf-8")
+        assert "go 1.27" in go_mod
 
 
 @pytest.mark.unit

@@ -39,17 +39,17 @@ rail fiber does not degrade performance linearly; it stalls synchronous collecti
 from above 60% to single digits. All hardware specifications, transport standards, and runtime mechanics in this study guide reflect production deployments as
 of November 2026, encompassing NVIDIA Quantum-2 NDR (400 Gb/s) and Quantum-X800 XDR (800 Gb/s) InfiniBand, NVIDIA Spectrum-X Ethernet, the Linux Foundation
 Ultra Ethernet Consortium (UEC) Specification 1.0/1.0.2 (ratified June 2025 and updated January 2026), NetBox 4.5 to 4.7 cabling models, Slurm 23.11+
-topology/block scheduling, and Go 1.24 to 1.26 runtime internals. Where performance gains trace to cloud-provider or silicon-vendor engineering publications
-rather than independent third-party audits (such as Nebius's reported 20% nccl-tests AllReduce gain from InfiniBand topology awareness, Nebius's 25% to 65%
-DeepSeek MoE throughput/MFU lift using DeepEP over IBGDA, or vendor-reported SHARPv4 switch collective speedups), those figures are attributed explicitly in the
-prose so you can evaluate architectural trade-offs with precision. For a 20-year systems and silicon architect, this domain maps directly onto production
-systems you have already built and led. An AI data-center network control plane is structurally identical to a heterogeneous SoC hardware abstraction and Debug,
-Trace, Analytics, and Recovery (DTAR) subsystem scaled up from millimeters of silicon to hundreds of meters of single-mode fiber. Your Raytheon pipeline parsing
-C++ Abstract Syntax Trees (ASTs) via LLVM/CastXML to generate bit-packed telemetry schemas translates directly to YANG-driven openconfig/ygot code generation;
-your HAL/OSAL and QEMU hardware emulation layers map to Containerlab virtualized SONiC staging; your lock-free 700 to 1,000 Hz shared-memory publish/subscribe
-IPC and zero-allocation crypto ASIC profiling map to Linux mlx5 RDMA queues, eBPF maps, and Go garbage-collector tuning; and your Northrop Grumman
-synchronization services over degraded tactical datalinks provide the exact failure-mode instincts required to build gNMI dead-man's-switch rollbacks that never
-sever a switch's management plane.
+topology/block scheduling, and Go 1.27+ (`1.27.4` stable) runtime internals. Where performance gains trace to cloud-provider or silicon-vendor engineering
+publications rather than independent third-party audits (such as Nebius's reported 20% nccl-tests AllReduce gain from InfiniBand topology awareness, Nebius's
+25% to 65% DeepSeek MoE throughput/MFU lift using DeepEP over IBGDA, or vendor-reported SHARPv4 switch collective speedups), those figures are attributed
+explicitly in the prose so you can evaluate architectural trade-offs with precision. For a 20-year systems and silicon architect, this domain maps directly onto
+production systems you have already built and led. An AI data-center network control plane is structurally identical to a heterogeneous SoC hardware abstraction
+and Debug, Trace, Analytics, and Recovery (DTAR) subsystem scaled up from millimeters of silicon to hundreds of meters of single-mode fiber. Your Raytheon
+pipeline parsing C++ Abstract Syntax Trees (ASTs) via LLVM/CastXML to generate bit-packed telemetry schemas translates directly to YANG-driven openconfig/ygot
+code generation; your HAL/OSAL and QEMU hardware emulation layers map to Containerlab virtualized SONiC staging; your lock-free 700 to 1,000 Hz shared-memory
+publish/subscribe IPC and zero-allocation crypto ASIC profiling map to Linux mlx5 RDMA queues, eBPF maps, and Go garbage-collector tuning; and your Northrop
+Grumman synchronization services over degraded tactical datalinks provide the exact failure-mode instincts required to build gNMI dead-man's-switch rollbacks
+that never sever a switch's management plane.
 
 ## Chapter 1: AI GPU Data-Center Network Topologies and Dual-Fabric Architecture
 
@@ -467,10 +467,10 @@ while BGP, LLDP, ARP, and ethtool continue operating normally through the Linux 
 
 ### 5.1 Cross-Language Code-Idiom and Mental-Model Matrix
 
-Transitioning from 20 years of C++23, Rust, and Python to Staff-level Go (Go 1.24 to Go 1.26) is fastest when you map exact code idioms and hidden runtime
+Transitioning from 20 years of C++23, Rust, and Python to Staff-level Go 1.27+ (`1.27.4` stable) is fastest when you map exact code idioms and hidden runtime
 invariants side by side:
 
-| Systems Pattern | C++23 Idiom | Rust Idiom | Python 3 Idiom | Idiomatic Go (1.24 to 1.26) & Key Gotcha |
+| Systems Pattern | C++23 Idiom | Rust Idiom | Python 3 Idiom | Idiomatic Go 1.27+ (`1.27.4`) & Key Gotcha |
 | :---- | :---- | :---- | :---- | :---- |
 | **Spawn Task & Cancel** | std::jthread([](std::stop_token st){...}); | tokio::spawn(async move { select! { _ = tok.cancelled() => {} } }); | task = asyncio.create_task(fn()); task.cancel() | ctx, cancel := context.WithTimeout(p, 5*time.Second); defer cancel(); go fn(ctx) (2 KB stack on M:N GMP) |
 | **Bounded Queue / Non-Blocking Send** | if (!spsc_ring.push(msg)) drops++; | if tx.try_send(msg).is_err() { drops += 1; } | try: q.put_nowait(m) except QueueFull: ... | select { case ch <- batch: default: drops.Add(1) } (hchan uses an internal mutex; batch slices!) |
@@ -478,7 +478,7 @@ invariants side by side:
 | **Polymorphism** | `template<SwitchClient T>` or class Client { virtual ... = 0; }; | pub trait Client { ... } + explicit impl Client for Eos | class Client(Protocol): ... | type Client interface { Set(...) error } (implicit structural match; beware **typed-nil** interface fat pointers!) |
 | **Error Propagation & Inspection** | `std::expected<Cfg, Err>` | let cfg = fetch().map_err(Wrap)?; matches!(e, Err::Timeout) | raise ConfigErr() from e / isinstance(e, ...) | if err != nil { return fmt.Errorf("fetch %s: %w", id, err) }; inspect via errors.Is(err, Target) & errors.As |
 | **Safe Sub-View vs. Owned Copy** | `std::span<const u8> v(buf)` vs `std::vector<u8>` copy | &buf[a..b] (borrow checker blocks aliased mut) vs .to_vec() | buf[a:b] (bytes/list copies shallow slice) | s[a:b] shares backing array *and* tail cap! Clamp cap via **s[a:b:b]** or detach heap via **bytes.Clone(s[a:b])** |
-| **Hash Map & Optional Ptr** | `absl::flat_hash_map<K,V>`; `std::optional<bool>` | `HashMap<K,V>` (hashbrown SwissTable); `Option<bool>` | dict[K, V]; bool \| None | Built-in **map[K]V (SwissTable in Go 1.24+)**; Go 1.26 **new(true)** creates *bool inline without temp var |
+| **Hash Map & Optional Ptr** | `absl::flat_hash_map<K,V>`; `std::optional<bool>` | `HashMap<K,V>` (hashbrown SwissTable); `Option<bool>` | dict[K, V]; bool \| None | Built-in **map[K]V** (SwissTable `map` engine introduced in Go 1.24); **new(true)** (introduced in Go 1.26, standard in Go 1.27+) creates *bool inline without temp var |
 
 ### 5.2 GMP Scheduler, hchan vs. Lock-Free Rings, and Context / Interface Discipline
 
@@ -500,7 +500,7 @@ every heap object reachable from its frames). Keep structural interfaces tiny (1
 cEOS containers), and never return a typed nil struct pointer (var e *MyErr = nil; return e) through an error return signature, because a non-nil type
 descriptor inside Go's two-word interface representation makes err != nil evaluate to true.
 
-### 5.3 Slice Aliasing Gotchas and Tuning Go's Concurrent GC (Including Go 1.26 Green Tea GC)
+### 5.3 Slice Aliasing Gotchas and Tuning Go's Concurrent GC (Go 1.27+ & Green Tea GC)
 
 Because a Go slice is a 24-byte value descriptor (array unsafe.Pointer, len int, cap int), passing or sub-slicing a slice copies only those 3 words while
 sharing the underlying heap array. Guard against three production bugs in network daemons:
@@ -517,9 +517,9 @@ Your Google Silicon GC profiling and Raytheon 1,000 Hz dynamic-allocation triage
 **non-moving, concurrent tri-color mark-and-sweep collector**. Bracketed by two sub-millisecond Stop-The-World (STW) transitions, Go scans pointers concurrently
 with running goroutines using a **Hybrid Write Barrier** (introduced in Go 1.8, combining Dijkstra's insertion shade shade(ptr) and Yuasa's deletion shade
 shade(*slot) on heap pointer writes so goroutine stacks stay black without a second STW stack re-scan).
-**Go 1.26 (released February 2026) enables the Green Tea Garbage Collector by default**, cutting GC CPU overhead and improving multi-core scaling on 72-core
-ARM64 and 88-core Xeon servers, building atop **Go 1.24's SwissTable map** engine (which reduced map RAM footprints by up to 70% in reported high-traffic
-workloads). For high-throughput gNMI collectors, apply four memory optimizations:
+**Go 1.27+ (`1.27.4` stable)** ships both the **Green Tea Garbage Collector** (enabled by default in Go 1.26, cutting GC CPU overhead and improving multi-core
+scaling on 72-core ARM64 and 88-core Xeon servers) and the **SwissTable `map` engine** (introduced in Go 1.24, reducing map RAM footprints by up to 70% in
+reported high-traffic workloads) as standard runtime defaults. For high-throughput gNMI collectors, apply four memory optimizations:
 
 1. **Prefer Flat Value Slices ([]Sample) Over Pointer Slices ([]*Sample)**: Collapsing 1,000 pointer structs into a single contiguous value-slice allocation
    eliminates 1,000 heap allocations and lets the GC skip pointer-chasing across the backing array.

@@ -87,7 +87,33 @@ The tool accepts a numeric ID (`2`, `#2`), URL slug (`add-two-numbers`), title, 
 - `rust_snippet`: official Rust starter code (use for `rust`; may be empty, then derive the signature from the C++ snippet and the description)
 - `sample_test_case`, `example_test_cases`, `constraints` (math notation preserved, e.g. `10^4`), `topic_tags`, `hints`
 
-If the problem is premium-only the tool returns an error; report it and stop.
+#### LeetCode Premium (`is_paid_only: true`) & Credential Hot-Reload
+
+Both free and **LeetCode Premium** (`is_paid_only: true`) problems are supported. `leetcode-mcp` automatically resolves `LEETCODE_SESSION` (and optional
+`LEETCODE_CSRFTOKEN` / `csrftoken`) from `os.environ`, `~/.config/leetcode/credentials.env`, or `~/.env`, and **hot-reloads** updated credentials on the next
+`get_problem` call without restarting Antigravity.
+
+If `get_problem` fails with `PremiumProblemError` (missing or expired `LEETCODE_SESSION`, or an inactive Premium subscription):
+
+1. **Never** ask the user to paste cookies into chat.
+2. Prompt the user to copy `LEETCODE_SESSION` (and optionally `csrftoken`) from their authenticated browser DevTools (`Application -> Cookies ->
+   https://leetcode.com`) and run this silent (`read -rs`) command in their own terminal to save them to `~/.env` with `0600` permissions:
+
+   ```bash
+   (
+     umask 077
+     printf 'LEETCODE_SESSION: ' && read -rs lc_session && printf '\n'
+     printf 'LEETCODE_CSRFTOKEN (optional, press Enter to skip): ' && read -rs lc_csrf && printf '\n'
+     touch ~/.env && chmod 600 ~/.env
+     grep -v -E '^(export[[:space:]]+)?(LEETCODE_SESSION|LEETCODE_CSRFTOKEN|CSRFTOKEN|csrftoken)=' ~/.env > ~/.env.tmp || true
+     printf 'LEETCODE_SESSION="%s"\n' "$lc_session" >> ~/.env.tmp
+     if [ -n "$lc_csrf" ]; then printf 'LEETCODE_CSRFTOKEN="%s"\n' "$lc_csrf" >> ~/.env.tmp; fi
+     chmod 600 ~/.env.tmp && mv ~/.env.tmp ~/.env
+     unset lc_session lc_csrf
+   )
+   ```
+
+3. Once the user confirms `~/.env` is updated (or if they choose a different problem instead), retry `get_problem` immediately — no restart is needed.
 
 ### Step 4: Generate files for the chosen language
 

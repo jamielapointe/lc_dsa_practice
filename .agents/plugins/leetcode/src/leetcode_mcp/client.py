@@ -7,6 +7,7 @@ import os
 import random
 import re
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, override
 
 import httpx
@@ -23,6 +24,7 @@ from leetcode_mcp.models import ProblemDetails
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from types import TracebackType
 
     from structlog.typing import FilteringBoundLogger
@@ -102,6 +104,158 @@ _SUP_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<sup>(.*?)</sup>", re.IGNOREC
 _SUB_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<sub>(.*?)</sub>", re.IGNORECASE)
 _HTML_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<[^>]+>")
 _EXCESS_NEWLINES_RE: Final[re.Pattern[str]] = re.compile(r"\n{3,}")
+_SESSION_ENV_KEY: Final[str] = "LEETCODE_SESSION"
+_CSRF_ENV_KEYS: Final[tuple[str, ...]] = (
+    "LEETCODE_CSRFTOKEN",
+    "CSRFTOKEN",
+    "csrftoken",
+)
+_INLINE_COMMENT_RE: Final[re.Pattern[str]] = re.compile(r"\s+#")
+_MIN_QUOTED_LEN: Final[int] = 2
+
+
+def _default_credential_env_files() -> tuple[Path, ...]:
+    """Return default user credential file paths in priority order.
+
+    Returns:
+        Tuple of candidate ``.env`` paths under the current user's home directory,
+        or an empty tuple if the home directory cannot be resolved.
+    """
+    try:
+        home = Path.home()
+    except OSError, RuntimeError:
+        return ()
+    return (
+        home / ".config" / "leetcode" / "credentials.env",
+        home / ".env",
+    )
+
+
+def _strip_env_value(raw_value: str) -> str:
+    """Normalize a raw ``KEY=value`` RHS from an env file without logging secrets.
+
+    Strips surrounding whitespace, optional matching ``"`` or ``'`` quotes
+    (preserving ``#`` inside quotes while ignoring trailing ``#`` comments after
+    closing quotes), and inline `` #`` comments on unquoted values.
+
+    Args:
+        raw_value: Raw substring after the first ``=`` on an env line.
+
+    Returns:
+        Cleaned value string (empty string if unset or comment-only).
+    """
+    val = raw_value.strip()
+    if not val or val.startswith("#"):
+        return ""
+
+    quote = val[0]
+    if quote in {'"', "'"}:
+        if len(val) >= _MIN_QUOTED_LEN and val.endswith(quote):
+            return val[1:-1].strip()
+        closing_idx = val.find(quote, 1)
+        if closing_idx != -1 and val[closing_idx + 1 :].lstrip().startswith("#"):
+            return val[1:closing_idx].strip()
+
+    val = _INLINE_COMMENT_RE.split(val, maxsplit=1)[0]
+    return val.strip()
+
+
+def _parse_env_file(path: Path) -> dict[str, str]:
+    """Safely parse ``KEY=value`` entries from a ``.env`` file.
+
+    Ignores blank lines, ``#`` comment lines, and lines without ``=``. Strips
+    optional leading ``export `` prefixes and matching surrounding quotes. Missing
+    or unreadable files return an empty dictionary without raising or logging.
+
+    Args:
+        path: Filesystem path to the candidate env file.
+
+    Returns:
+        Mapping of variable names to non-empty cleaned string values.
+    """
+    try:
+        content = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+
+    entries: dict[str, str] = {}
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith(("export ", "export\t")):
+            line = line[len("export") :].lstrip()
+        if "=" not in line:
+            continue
+        key, raw_val = line.split("=", 1)
+        clean_key = key.strip()
+        if not clean_key:
+            continue
+        clean_val = _strip_env_value(raw_val)
+        if clean_val:
+            entries[clean_key] = clean_val
+        else:
+            entries.pop(clean_key, None)
+    return entries
+
+
+def _first_non_empty(mapping: Mapping[str, str], keys: Sequence[str]) -> str | None:
+    """Return the first non-empty stripped value found for ``keys`` in ``mapping``.
+
+    Args:
+        mapping: Environment or parsed env-file key/value dictionary.
+        keys: Candidate variable names checked in priority order.
+
+    Returns:
+        First non-empty stripped value, or ``None`` if none are present.
+    """
+    for key in keys:
+        raw = mapping.get(key)
+        if raw is not None:
+            cleaned = raw.strip()
+            if cleaned:
+                return cleaned
+    return None
+
+
+def resolve_leetcode_credentials(
+    env_files: Sequence[Path] | None = None,
+) -> tuple[str | None, str | None]:
+    """Resolve ``(leetcode_session, csrftoken)`` from environment or user ``.env`` files.
+
+    Resolution priority order:
+    1. ``os.environ`` (``LEETCODE_SESSION`` and ``LEETCODE_CSRFTOKEN``, ``CSRFTOKEN``,
+       or ``csrftoken``).
+    2. User env files (defaulting to ``~/.config/leetcode/credentials.env`` followed
+       by ``~/.env``).
+
+    Secret values are never logged or printed.
+
+    Args:
+        env_files: Optional sequence of ``.env`` files to inspect instead of the
+            default user credential paths.
+
+    Returns:
+        Tuple ``(leetcode_session, csrftoken)`` where unset values are ``None``.
+    """
+    session = _first_non_empty(os.environ, (_SESSION_ENV_KEY,))
+    csrftoken = _first_non_empty(os.environ, _CSRF_ENV_KEYS)
+    if session is not None and csrftoken is not None:
+        return session, csrftoken
+
+    candidates = env_files if env_files is not None else _default_credential_env_files()
+    for path in candidates:
+        parsed = _parse_env_file(path)
+        if not parsed:
+            continue
+        if session is None:
+            session = _first_non_empty(parsed, (_SESSION_ENV_KEY,))
+        if csrftoken is None:
+            csrftoken = _first_non_empty(parsed, _CSRF_ENV_KEYS)
+        if session is not None and csrftoken is not None:
+            break
+
+    return session, csrftoken
 
 
 class LeetCodeClient:
@@ -182,6 +336,8 @@ class LeetCodeClient:
         max_retries: int = 3,
         base_delay: float = 1.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        env_files: Sequence[Path] | None = None,
     ) -> None:
         """Initialize LeetCodeClient with timeout, retry count, and backoff configuration.
 
@@ -190,37 +346,76 @@ class LeetCodeClient:
             max_retries: Maximum number of retry attempts on network error or HTTP 429.
             base_delay: Initial backoff delay in seconds for exponential backoff.
             transport: Optional custom HTTPX transport (e.g. MockTransport for testing).
+            env_files: Optional ``.env`` file sequence overriding default user paths.
         """
         self.timeout = timeout
         self.max_retries = max_retries
         self.base_delay = base_delay
         self.transport = transport
+        self.env_files: tuple[Path, ...] | None = (
+            tuple(env_files) if env_files is not None else None
+        )
         self._client: httpx.AsyncClient | None = None
+        self._auth_credentials: tuple[str | None, str | None] | None = None
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        """Retrieve or initialize persistent httpx.AsyncClient connection pool.
+    @classmethod
+    def _build_headers(
+        cls,
+        credentials: tuple[str | None, str | None],
+    ) -> frozendict[str, str]:
+        """Construct immutable request headers with optional LeetCode auth cookies.
+
+        Args:
+            credentials: Resolved ``(leetcode_session, csrftoken)`` tuple.
 
         Returns:
-            The shared, lazily created HTTP client.
+            Immutable ``frozendict`` header mapping for ``httpx.AsyncClient``.
         """
-        if self._client is None or self._client.is_closed:
-            headers: frozendict[str, str] = self.HEADERS
-            leetcode_session = os.environ.get("LEETCODE_SESSION")
-            csrftoken = os.environ.get(
-                "csrftoken"  # ruff: ignore[uncapitalized-environment-variables] - LeetCode cookie env var.
-            )
-            if leetcode_session and csrftoken:
-                headers |= {
-                    "Cookie": f"LEETCODE_SESSION={leetcode_session}; csrftoken={csrftoken}",
-                    "x-csrftoken": csrftoken,
-                }
+        headers: frozendict[str, str] = cls.HEADERS
+        leetcode_session, csrftoken = credentials
+        if leetcode_session and csrftoken:
+            return headers | {
+                "Cookie": f"LEETCODE_SESSION={leetcode_session}; csrftoken={csrftoken}",
+                "x-csrftoken": csrftoken,
+            }
+        if leetcode_session:
+            return headers | {
+                "Cookie": f"LEETCODE_SESSION={leetcode_session}",
+            }
+        return headers
 
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Retrieve or hot-reload persistent ``httpx.AsyncClient`` connection pool.
+
+        Re-resolves LeetCode credentials on each call so changes to ``os.environ`` or
+        user ``.env`` files take effect without restarting the MCP server process.
+
+        Returns:
+            The shared HTTP client configured with current authentication headers.
+        """
+        credentials = resolve_leetcode_credentials(self.env_files)
+        if (
+            self._client is not None
+            and not self._client.is_closed
+            and credentials != self._auth_credentials
+        ):
+            await self._client.aclose()
+            self._client = None
+            logger.info(
+                "leetcode_credentials_reloaded",
+                authenticated=bool(credentials[0]),
+                has_csrftoken=bool(credentials[1]),
+            )
+
+        if self._client is None or self._client.is_closed:
+            headers = self._build_headers(credentials)
             self._client = httpx.AsyncClient(
                 transport=self.transport,
                 headers=headers,
                 timeout=httpx.Timeout(self.timeout, connect=5.0),
                 limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
             )
+            self._auth_credentials = credentials
         return self._client
 
     async def close(self) -> None:
@@ -582,6 +777,48 @@ class LeetCodeClient:
             hints=[str(hint) for hint in (question.get("hints") or [])],
         )
 
+    def _build_premium_error(
+        self,
+        question: dict[str, Any],
+        slug: str,
+    ) -> PremiumProblemError:
+        """Build an actionable PremiumProblemError without exposing secret values.
+
+        Args:
+            question: Raw GraphQL ``question`` payload lacking ``content``.
+            slug: Resolved problem title slug fallback.
+
+        Returns:
+            ``PremiumProblemError`` tailored to whether ``LEETCODE_SESSION`` was set.
+        """
+        title = str(question.get("title") or slug)
+        frontend_id = question.get("questionFrontendId")
+        problem_label = (
+            f"Problem '{title}' (#{frontend_id})"
+            if frontend_id is not None
+            else f"Problem '{title}'"
+        )
+        active_session = (
+            self._auth_credentials[0]
+            if self._auth_credentials is not None
+            else resolve_leetcode_credentials(self.env_files)[0]
+        )
+        if active_session:
+            return PremiumProblemError(
+                f"{problem_label} is a LeetCode Premium problem, and LeetCode "
+                "returned empty content despite LEETCODE_SESSION being configured. "
+                "Your session cookie may be expired or the account may lack an "
+                "active LeetCode Premium subscription; refresh LEETCODE_SESSION "
+                "and LEETCODE_CSRFTOKEN in ~/.env (`chmod 600 ~/.env`) and retry."
+            )
+        return PremiumProblemError(
+            f"{problem_label} is a LeetCode Premium problem and no LEETCODE_SESSION "
+            "credential was found. Add LEETCODE_SESSION and LEETCODE_CSRFTOKEN to "
+            "~/.env (or ~/.config/leetcode/credentials.env) with "
+            "`chmod 600 ~/.env`, then retry — leetcode-mcp hot-reloads credentials "
+            "automatically."
+        )
+
     async def fetch_problem(self, query: str | int) -> ProblemDetails:
         """Fetch complete problem details and starter assets for a given query.
 
@@ -595,7 +832,8 @@ class LeetCodeClient:
 
         Raises:
             ProblemNotFoundError: If the problem does not exist on LeetCode.
-            PremiumProblemError: If the problem requires a LeetCode Premium subscription.
+            PremiumProblemError: If a Premium problem cannot be fetched due to missing
+                or expired credentials or an inactive subscription.
         """
         slug = await self.resolve_slug(query)
         data = await self._post_graphql(self.QUESTION_DETAIL_QUERY, {"titleSlug": slug})
@@ -610,10 +848,6 @@ class LeetCodeClient:
             )
 
         if question.get("isPaidOnly") and not question.get("content"):
-            raise PremiumProblemError(
-                f"Problem '{question.get('title')}' (#{question.get('questionFrontendId')}) "
-                "is a LeetCode Premium problem. Unauthenticated requests cannot "
-                "retrieve its description or starter code."
-            )
+            raise self._build_premium_error(question, slug)
 
         return self._build_problem_details(question)

@@ -1,4 +1,4 @@
-"""C23, C++23, and Go 1.24+ TDD-red stubs, test suites, and reference solutions."""
+"""C23, C++23, and Go 1.27+ (1.27.4) TDD-red stubs, test suites, and reference solutions."""
 
 from dataclasses import dataclass
 
@@ -25,7 +25,7 @@ class Cpp23KataTemplate:
 
 @dataclass(slots=True, frozen=True, kw_only=True)
 class GoKataTemplate:
-    """Rendered file contents for a Go 1.24+ infrastructure kata."""
+    """Rendered file contents for a Go 1.27+ (1.27.4) infrastructure kata."""
 
     stub_go: str
     test_go: str
@@ -79,7 +79,7 @@ add_test(NAME kata_cpp23_suite COMMAND test_kata)
 
 
 def render_go_mod(kata_id: str) -> str:
-    """Renders an idiomatic ``go.mod`` targeting Go 1.24+.
+    """Renders an idiomatic ``go.mod`` targeting Go 1.27+ (1.27.4).
 
     Args:
         kata_id: Kebab-case kata identifier.
@@ -87,7 +87,7 @@ def render_go_mod(kata_id: str) -> str:
     Returns:
         ``go.mod`` content string.
     """
-    return f"module nebius.ai/katas/{kata_id}\n\ngo 1.24\n"
+    return f"module nebius.ai/katas/{kata_id}\n\ngo 1.27\n"
 
 
 C23_KATA_TEMPLATES: dict[str, C23KataTemplate] = {

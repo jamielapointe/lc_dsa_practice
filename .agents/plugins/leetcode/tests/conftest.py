@@ -1,10 +1,33 @@
 """Pytest fixtures and mock payloads for LeetCode MCP test suite."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from leetcode_mcp.models import ProblemDetails
+
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@pytest.fixture(autouse=True)
+def isolate_leetcode_credentials_env(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Isolate unit tests from host ~/.env files and shell LeetCode credentials."""
+    if request.node.get_closest_marker("live") is not None:
+        return
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for env_key in (
+        "LEETCODE_SESSION",
+        "LEETCODE_CSRFTOKEN",
+        "CSRFTOKEN",
+        "csrftoken",
+    ):
+        monkeypatch.delenv(env_key, raising=False)
 
 
 @pytest.fixture

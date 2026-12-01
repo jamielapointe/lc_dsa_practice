@@ -41,10 +41,10 @@ infrastructure coding katas from Nebius reference Markdown (`references/*.md`).
   `noexcept`.
 - Compile cleanly under `-Wall -Wextra -Wpedantic -Werror`.
 
-### Go 1.24–1.26 (`--lang go`)
+### Go 1.27+ (`1.27.4`, `--lang go`)
 
-- Scaffold `go.mod` (`go 1.24`), `kata.go` (`package kata`), and `kata_test.go` (`package kata` with `func Test...(t *testing.T)`).
-- Model Nebius GPUaaS / Network SWE Go production idioms and guard against Go interview traps:
+- Scaffold `go.mod` (`go 1.27`), `kata.go` (`package kata`), and `kata_test.go` (`package kata` with `func Test...(t *testing.T)`).
+- Model Nebius GPUaaS / Network SWE Go 1.27+ (`1.27.4`) production idioms and guard against Go interview traps:
   - Pass `ctx context.Context` as the first parameter on I/O, lease, or polling operations and check `ctx.Err()` to prevent leaked goroutines.
   - Scope `defer` to functions (never inside unbounded loops when releasing BMC session slots or file descriptors).
   - Never return typed-nil concrete error pointers wrapped in `error` interfaces.
@@ -60,5 +60,5 @@ Verify every synthesized kata bundle before reporting completion:
    cleanly; `<tmp_bin>` exits `1` on the stub and `0` when compiled against the `REFERENCE_SOLUTION.md` C code.
 3. **C++23**: `pixi run clang++ -std=c++23 -Wall -Wextra -Wpedantic -Werror <kata-dir>/kata.cpp <kata-dir>/test_kata.cpp -o <tmp_bin>` compiles cleanly;
    `<tmp_bin>` exits `1` on the stub and `0` when compiled against the `REFERENCE_SOLUTION.md` C++ code.
-4. **Go**: Confirm `go.mod`, `package kata`, and `func Test...(t *testing.T)` declarations are syntactically valid (and run `go test ./...` whenever `go` is
-   available on `PATH`).
+4. **Go 1.27+ (`1.27.4`)**: Confirm `go.mod` (`go 1.27`), `package kata`, and `func Test...(t *testing.T)` declarations are syntactically valid (and run
+   `go test ./...` whenever `go` is available on `PATH`).

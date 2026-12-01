@@ -276,7 +276,7 @@ class CorpusSnapshot:
 
 @dataclass(slots=True, frozen=True, kw_only=True)
 class ProblemEntry:
-    """Curated free LeetCode problem mapped to Nebius interview expectations.
+    """Curated Free or LeetCode Premium problem mapped to Nebius interview expectations.
 
     Attributes:
         frontend_id: Public LeetCode problem number.
@@ -285,7 +285,8 @@ class ProblemEntry:
         difficulty: Official LeetCode difficulty tier.
         category: Nebius Round 1 / Round 2 pattern bucket.
         rounds: Applicable Nebius interview rounds (1, 2, or both).
-        is_paid_only: Always ``False`` so ``leetcode-mcp`` works without Premium.
+        is_paid_only: ``True`` when the problem requires LeetCode Premium (supported via
+            ``LEETCODE_SESSION`` in ``~/.env``); ``False`` for public problems.
         nebius_rationale: Non-spoiler infrastructure context for asking this task.
         production_constraints: Non-spoiler production quality requirements.
         systems_followup_anchor: Post-solve Nebius infrastructure scale-up topic.
@@ -489,7 +490,7 @@ class GeneratedKataBundle:
 
     Attributes:
         kata_id: Kata identifier written to disk.
-        language: Target language (`python`, `c23`, `cpp23`, or `go`).
+        language: Target language (`python`, `c23`, `cpp23`, or `go` for Go 1.27+ / 1.27.4).
         output_dir: Generated kata directory path.
         files: Ordered tuple of generated file paths.
     """

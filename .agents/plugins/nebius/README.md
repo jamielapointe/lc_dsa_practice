@@ -18,7 +18,7 @@ and integrates directly with the sibling `leetcode` workspace plugin (`/leetcode
 │   ├── nebius-coding-proctor/
 │   │   ├── SKILL.md                         # 3-mode router: scaffold, strict no-AI proctor, follow-ups
 │   │   └── references/
-│   │       ├── nebius-problem-bank.md       # 38 verified free LeetCode problems across 6 categories
+│   │       ├── nebius-problem-bank.md       # 57 curated Free & LeetCode Premium problems across 6 categories
 │   │       └── proctor-rubric-and-traps.md  # Round 1 & 2 rubric, dry-run nudges, 5-language checklists
 │   └── nebius-practice/
 │       ├── SKILL.md                         # Incident labs, infra katas, corpus sync & oral drills
@@ -32,7 +32,7 @@ and integrates directly with the sibling `leetcode` workspace plugin (`/leetcode
 │           ├── gpu-fleet-architecture.md    # Bare-metal boot, Redfish, burn-in, NVL72, YDB fencing
 │           ├── nebius-infrastructure-prep.md # Preliminary SWE technical manual & follow-up traps
 │           ├── nebius-interview-playbook.md # Loop strategy, 90-min deep dive & 60-min system design
-│           └── ai-cluster-network-engineering.md # IB/RoCEv2 Clos, SRv6/VPP, Go 1.24-1.26 & eBPF/mlx5
+│           └── ai-cluster-network-engineering.md # IB/RoCEv2 Clos, SRv6/VPP, Go 1.27+ (1.27.4) & eBPF/mlx5
 ├── src/nebius_prep/                         # Typed Python 3.15 package (`pixi run nebius-prep`)
 └── tests/                                   # Unit, bash syntax, workstation-guard & kata tests
 ```
@@ -49,14 +49,14 @@ repository CI gates.
 Covers algorithmic and production-code preparation for Nebius's **Round 1 (60-minute Preliminary SWE screen)** and **Round 2 (90-minute Technical Live Coding,
 80% Medium / 20% Hard, plain browser editor, zero AI assistance)** across three explicit modes:
 
-- **Mode 1: Nebius-Targeted `/leetcode-setup` Problem Scaffolding**: Selects or recommends free (`is_paid_only: false`) LeetCode problems mapped to Nebius's six
-  high-frequency pattern categories, confirms the target language (`cpp`, `python`, or `rust`), delegates repository scaffolding to `leetcode-setup` +
-  `leetcode` MCP `get_problem`, and optionally appends a spoiler-free **Nebius Production Constraints Brief** (auxiliary space ceilings, naming discipline, and
-  explicit boundary contracts).
+- **Mode 1: Nebius-Targeted `/leetcode-setup` Problem Scaffolding**: Selects or recommends curated Free and **LeetCode Premium** (`is_paid_only: false` and
+  `true`) problems mapped to Nebius's six high-frequency pattern categories, confirms the target language (`cpp`, `python`, or `rust`), delegates repository
+  scaffolding to `leetcode-setup` + `leetcode` MCP `get_problem`, and optionally appends a spoiler-free **Nebius Production Constraints Brief** (auxiliary space
+  ceilings, naming discipline, and explicit boundary contracts).
 - **Mode 2: Strict No-AI Live Coding Proctor**: Simulates a 60-minute single-problem screen or 90-minute two-problem live coding session. Enforces a **Mandatory
   Pre-Code Plan Gate** (step-by-step outline, time and auxiliary space Big-O, and concrete edge cases), coaches bugs exclusively through **Adversarial Dry-Run
-  Trace Nudges** without writing patches, audits production code quality across Python 3.15, Go 1.24+, C++23, ISO C23, and Rust 1.100+, and reserves solution
-  output strictly for the `[SOLUTION]` escape hatch.
+  Trace Nudges** without writing patches, audits production code quality across Python 3.15, Go 1.27+ (`1.27.4`), C++23, ISO C23, and Rust 1.100+, and reserves
+  solution output strictly for the `[SOLUTION]` escape hatch.
 - **Mode 3: Post-Solve Systems Follow-Up Interrogation**: Bridges a passing DSA solution into Nebius Senior/Staff production scale-up questions (for example,
   `LRU Cache` -> 16-slot OpenBMC Redfish session pool with `ETag` concurrency; `Merge Intervals` -> Soperator/Slurm reservation coalescing and NVL72 compute
   tray spare allocation; `Sliding Window Maximum` -> 10 Hz gNMI PFC/Xid burst detection).
@@ -78,13 +78,17 @@ Covers hands-on Linux/network troubleshooting, distributed-systems concurrency k
 
 ## Integration with the `leetcode` Plugin
 
-`nebius-coding-proctor` and `nebius-prep` are designed to compose cleanly with `.agents/plugins/leetcode`:
+`nebius-coding-proctor` and `nebius-prep` compose directly with `.agents/plugins/leetcode`:
 
-1. Every entry in `references/nebius-problem-bank.md` and `nebius_prep.catalog` is a verified **non-premium** (`is_paid_only: false`) LeetCode problem with its
-   exact `frontend_id` and `slug`, ensuring `leetcode` MCP `get_problem` succeeds without paid-wall errors.
-2. `pixi run nebius-prep recommend` and `pixi run nebius-prep mock-pair` emit ready-to-paste `/leetcode-setup` prompt strings (such as
-   `Set up LeetCode lru-cache in Python`) with zero algorithm hints.
-3. When invoked in Mode 1, `nebius-coding-proctor` enforces the `leetcode-setup` rule that **the user must explicitly choose the language** (`cpp`, `python`, or
+1. Every entry in `references/nebius-problem-bank.md` and `nebius_prep.catalog` carries a verified `frontend_id`, `slug`, and `Access` tier (`Free` or
+   `Premium`), supporting both public (`is_paid_only: false`) and **LeetCode Premium** (`is_paid_only: true`) problems first-class via `leetcode` MCP
+   `get_problem`.
+2. `leetcode-mcp` authenticates LeetCode Premium requests automatically by reading `LEETCODE_SESSION` and `LEETCODE_CSRFTOKEN` from `~/.env` (or
+   `~/.config/leetcode/credentials.env`), saved safely via hidden `read -s` prompts (`chmod 600 ~/.env`) and hot-reloaded on the next call with zero MCP/IDE
+   restart. Pass `--free-only` to `nebius-prep` commands only as an opt-in fallback when practicing without an active Premium session.
+3. `pixi run nebius-prep recommend` and `pixi run nebius-prep mock-pair` emit ready-to-paste `/leetcode-setup` prompt strings (such as
+   `/leetcode-setup meeting-rooms-ii python` or `/leetcode-setup lru-cache python`) with zero algorithm hints.
+4. When invoked in Mode 1, `nebius-coding-proctor` enforces the `leetcode-setup` rule that **the user must explicitly choose the language** (`cpp`, `python`, or
    `rust`), never guessing a default and never running `git push` on TDD-red stubs.
 
 ## CLI Usage (`pixi run nebius-prep`)
@@ -95,7 +99,7 @@ Run all commands from the repository root via Pixi:
 # 1. Scan the reference Markdown corpus (including any newly added notes in references/)
 pixi run nebius-prep corpus-scan
 
-# 2. Browse or recommend Nebius-aligned LeetCode problems and no-spoiler Round 2 pairs
+# 2. Browse or recommend Free + LeetCode Premium Nebius problems and Round 2 pairs (--free-only is opt-in)
 pixi run nebius-prep list-problems
 pixi run nebius-prep recommend --round 2 --category systems-design-ds --language python
 pixi run nebius-prep mock-pair --language python --seed 42
@@ -126,8 +130,8 @@ handoff when a root Go track is added to `lc_dsa_practice`:
 | Workflow Surface | Available Today | Upcoming Root `go` Track Handoff |
 | --- | --- | --- |
 | **`/leetcode-setup` repo scaffolding** | `cpp` (C++23), `python` (Python 3.15), `rust` (Rust 1.100+ Ed. 2024) | Every problem in `nebius-problem-bank.md` already ships an official LeetCode `golang` snippet; once `leetcode-mcp` exposes `go_snippet` and `leetcode-setup` adds `references/go.md` (`src/go/leet_code/`), Mode 1 routes `go` directly without changing the catalog. |
-| **`nebius-coding-proctor` live mocks & reviews** | **Python 3.15**, **Go 1.24+**, **C++23**, **ISO C23**, **Rust 1.100+** | Full Go production review checklist (`context.Context` cancellation, `runtime.hchan` batching, `atomic.Pointer`, 3-index slices, typed-nil error traps, `GOMEMLIMIT`) is active today in Mode 2 and `proctor-rubric-and-traps.md`. |
-| **`nebius-prep generate-kata`** | `--lang python`, `--lang c23`, `--lang cpp23`, `--lang go` | `--lang go` already generates standalone `go.mod` + `kata.go` + `kata_test.go` packages in `.agents/scratch/nebius_katas/` ready for `go test ./...`. |
+| **`nebius-coding-proctor` live mocks & reviews** | **Python 3.15**, **Go 1.27+** (`1.27.4`), **C++23**, **ISO C23**, **Rust 1.100+** | Full Go 1.27+ (`1.27.4`) production review checklist (`context.Context` cancellation, `runtime.hchan` batching, `atomic.Pointer`, 3-index slices, typed-nil error traps, `new(expr)`, Green Tea GC + `GOMEMLIMIT`) is active today in Mode 2 and `proctor-rubric-and-traps.md`. |
+| **`nebius-prep generate-kata`** | `--lang python`, `--lang c23`, `--lang cpp23`, `--lang go` (`Go 1.27+` / `1.27.4`) | `--lang go` already generates standalone `go.mod` (`go 1.27`) + `kata.go` + `kata_test.go` packages in `.agents/scratch/nebius_katas/` ready for `go test ./...`. |
 
 ## Adding New Research Notes for Autonomous Synthesis
 

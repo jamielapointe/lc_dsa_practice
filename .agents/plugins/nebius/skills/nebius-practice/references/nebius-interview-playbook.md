@@ -159,8 +159,8 @@ stages with **zero take-home assignments** and a **strict ban on AI assistance**
 | **Round 3: System Design** | 60-minute architecture design | Quantitative scale math, autonomous regional cells, gRPC/Protobuf & YDB/ClickHouse state schemas, OOB vs in-band isolation, and blast-radius circuit breakers. |
 | **Round 4: Technical Deep Dive** | 90-minute single-project audit | Relentless line-of-ownership audit of one complex production system: initiation, rejected alternatives, concurrency/memory internals you personally coded, empirical failure triage, and 2026 cloud-native redesign. |
 
-For **Round 2 Live Coding** (`nebius.com/careers/interviews/backend`), focus timed plain-editor practice in Python 3.15, Go 1.24+, C++23, or Rust on six
-infrastructure-mapped problem families:
+For **Round 2 Live Coding** (`nebius.com/careers/interviews/backend`), focus timed plain-editor practice in Python 3.15, Go 1.27+ (`1.27.4`), C++23, or Rust
+1.100+ on six infrastructure-mapped problem families:
 
 1. **In-Place String/Buffer & Two-Pointer Compaction:** Zero extra buffer allocation (`O(1)` auxiliary space), explicit UTF-8 vs ASCII boundary checks, and zero
    throwaway identifiers (`tmp`, `arr2`, `res1`).

@@ -1,6 +1,6 @@
 ---
 name: nebius-practice
-description: Generate and proctor Broken GCP VM Troubleshooting Labs, multi-language (Python 3.15, C23, C++23, Go 1.24+) infrastructure coding katas, dynamic reference corpus scans, background-agent lab/kata synthesis, and Socratic oral systems interrogation for Nebius GPUaaS AI Infrastructure and Network SWE interviews.
+description: Generate and proctor Broken GCP VM Troubleshooting Labs, multi-language (Python 3.15, C23, C++23, Go 1.27+ / 1.27.4) infrastructure coding katas, dynamic reference corpus scans, background-agent lab/kata synthesis, and Socratic oral systems interrogation for Nebius GPUaaS AI Infrastructure and Network SWE interviews.
 ---
 
 # Nebius Systems Practice, Broken GCP VM Labs & Infrastructure Katas
@@ -15,9 +15,9 @@ Run hands-on infrastructure drills, TDD coding katas, background-agent material 
 
 ```bash
 pixi run nebius-prep corpus-scan [--references-dir <dir>] [--json]
-pixi run nebius-prep list-problems [--round 1|2] [--category <cat>] [--language cpp|python|rust|go]
-pixi run nebius-prep recommend --round 2 --language python [--category <cat>] [--seed 42]
-pixi run nebius-prep mock-pair --language python [--seed 42]
+pixi run nebius-prep list-problems [--round 1|2] [--category <cat>] [--language cpp|python|rust|go] [--free-only]
+pixi run nebius-prep recommend --round 2 --language python [--category <cat>] [--seed 42] [--free-only]
+pixi run nebius-prep mock-pair --language python [--seed 42] [--free-only]
 pixi run nebius-prep list-labs [--json]
 pixi run nebius-prep generate-lab <lab-id> [--arch x86_64|arm64] [--output-dir <dir>]
 pixi run nebius-prep scaffold-custom-lab "<section-id-or-heading>" [--lab-id <id>] [--arch x86_64|arm64]
@@ -117,8 +117,8 @@ Generate self-contained TDD-red katas modeling Nebius's core bare-metal, BMC, ne
      `Py_MOD_GIL_NOT_USED` safety.
    - **ISO C23 / C++23**: `<stdckdint.h>` overflow checks, `std::expected`, RAII session guards, AArch64 `memory_order_acquire`/`memory_order_release`
      (`LDAR`/`STLR`) vs x86 TSO.
-   - **Go 1.24–1.26**: `context.Context` cancellation, function-scoped `defer`, 3-index slice bounds (`s[:n:n]`), `bytes.Clone`, avoiding typed-nil interface
-     traps, and `atomic.Pointer[Snapshot]` lock-free reads.
+   - **Go 1.27+ (`1.27.4`)**: `context.Context` cancellation, function-scoped `defer`, 3-index slice bounds (`s[:n:n]`), `bytes.Clone`, avoiding typed-nil
+     interface traps, `new(expr)`, and `atomic.Pointer[Snapshot]` lock-free reads.
 4. Keep `REFERENCE_SOLUTION.md` sealed unless the user passes all tests or explicitly writes `[SOLUTION]`.
 
 ---

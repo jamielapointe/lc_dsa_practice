@@ -207,7 +207,7 @@ class TestMultiLanguageKatas:
         tmp_path: Path,
         kata_id: str,
     ) -> None:
-        """Generated Go 1.24+ katas include valid go.mod, package kata, and func Test*."""
+        """Generated Go 1.27+ katas include valid go.mod, package kata, and func Test*."""
         bundle = generate_kata(kata_id, language="go", output_dir=tmp_path)
         go_mod = (bundle.output_dir / "go.mod").read_text(encoding="utf-8")
         stub_go = (bundle.output_dir / "kata.go").read_text(encoding="utf-8")
@@ -217,7 +217,8 @@ class TestMultiLanguageKatas:
         )
 
         assert f"module nebius.ai/katas/{kata_id}" in go_mod
-        assert "go 1.24" in go_mod
+        assert "go 1.27" in go_mod
+        assert "go 1.24" not in go_mod
         assert stub_go.startswith("package kata\n")
         assert test_go.startswith("package kata\n")
         assert re.search(r"func Test[A-Z]\w*\(t \*testing\.T\)", test_go) is not None

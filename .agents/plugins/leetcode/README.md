@@ -58,13 +58,46 @@ Output (`ProblemDetails`):
 }
 ```
 
+## LeetCode Premium Authentication (`~/.env` Hot-Reload)
+
+Both free and **LeetCode Premium** (`is_paid_only: true`) problems work seamlessly when you have an active LeetCode Premium subscription. `leetcode-mcp`
+resolves `(LEETCODE_SESSION, csrftoken)` on each request in priority order:
+
+1. Process environment (`LEETCODE_SESSION` plus `LEETCODE_CSRFTOKEN`, `CSRFTOKEN`, or `csrftoken`).
+2. `~/.config/leetcode/credentials.env`
+3. `~/.env`
+
+Lines support `KEY=value`, `export KEY="value"`, single or double quotes, and `#` comments. If only `LEETCODE_SESSION` is configured, `leetcode-mcp` sends
+`Cookie: LEETCODE_SESSION=...`; when `LEETCODE_CSRFTOKEN` (or `csrftoken`) is also present, both `Cookie` and `x-csrftoken` headers are attached. Credentials
+are **hot-reloaded automatically** whenever `~/.env` or `~/.config/leetcode/credentials.env` changes — no Antigravity or MCP server restart is required, and
+secret cookie values are never written to logs or error messages.
+
+To store or refresh your cookies safely from browser DevTools (`Application -> Cookies -> https://leetcode.com`) without echoing secrets to your terminal or
+shell history:
+
+```bash
+(
+  umask 077
+  printf 'LEETCODE_SESSION: ' && read -rs lc_session && printf '\n'
+  printf 'LEETCODE_CSRFTOKEN (optional, press Enter to skip): ' && read -rs lc_csrf && printf '\n'
+  touch ~/.env && chmod 600 ~/.env
+  grep -v -E '^(export[[:space:]]+)?(LEETCODE_SESSION|LEETCODE_CSRFTOKEN|CSRFTOKEN|csrftoken)=' ~/.env > ~/.env.tmp || true
+  printf 'LEETCODE_SESSION="%s"\n' "$lc_session" >> ~/.env.tmp
+  if [ -n "$lc_csrf" ]; then printf 'LEETCODE_CSRFTOKEN="%s"\n' "$lc_csrf" >> ~/.env.tmp; fi
+  chmod 600 ~/.env.tmp && mv ~/.env.tmp ~/.env
+  unset lc_session lc_csrf
+)
+```
+
 ## Features
 
-- LeetCode GraphQL integration with slug/ID/title/URL resolution.
+- LeetCode GraphQL integration with slug/ID/title/URL resolution for both free and **LeetCode Premium** problems.
+- Automatic `~/.env` / `~/.config/leetcode/credentials.env` credential resolution and live connection-pool hot-reload without restarting `leetcode-mcp`.
 - Cloudflare-resilient client: pooled `httpx.AsyncClient`, PEP 814 `frozendict` headers, `asyncio.timeout`, exponential backoff on HTTP 429/5xx.
 - Mathematical exponent preservation (`<sup>4</sup>` becomes `^4`) and clean HTML to Markdown conversion.
 - C++23, Python 3.15, and Rust starter snippets are returned (`cpp_snippet`, `python_snippet`, `rust_snippet`).
-- Strict stdio protocol compliance: `structlog` JSON logs go strictly to `stderr` (`0` bytes on `stdout`).
+- Strict stdio protocol compliance: `structlog` JSON logs go strictly to `stderr` (`0` bytes on `stdout`), and secret cookie values never appear in logs or
+  errors.
 
 ## Development and verification
 

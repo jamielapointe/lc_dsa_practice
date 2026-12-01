@@ -2,10 +2,10 @@
   "name": "nebius",
   "displayName": "Nebius AI Infrastructure & Live Coding Prep",
   "version": "0.1.0",
-  "description": "Prepares Senior and Staff infrastructure engineers for Nebius GPUaaS AI Infra and Networks interviews: recommends and scaffolds high-probability LeetCode problems via leetcode-setup, proctors strict no-AI Round 1 and Round 2 live coding mocks, and generates broken GCP VM labs and multi-language coding katas.",
+  "description": "Prepares Senior and Staff infrastructure engineers for Nebius GPUaaS AI Infra and Networks interviews: recommends and scaffolds Free and LeetCode Premium problems via leetcode-setup, proctors strict no-AI Round 1 and Round 2 live coding mocks (Python 3.15, Go 1.27+, C++23, C23, Rust 1.100+), and generates broken GCP VM labs and multi-language coding katas.",
   "suggestedPrompts": [
     "Recommend a high-probability Nebius Round 2 problem and scaffold it with leetcode-setup in Python",
-    "Proctor a strict 90-minute no-AI Nebius Round 2 live coding mock in Python (or Go)",
+    "Proctor a strict 90-minute no-AI Nebius Round 2 live coding mock in Python 3.15 or Go 1.27+",
     "Generate a broken GCP VM troubleshooting lab and a fencing-token coding kata from the Nebius corpus"
   ],
   "logo": "assets/logo.svg"

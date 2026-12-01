@@ -1,4 +1,4 @@
-"""Curated free LeetCode problem registry mapped to Nebius Round 1 & Round 2."""
+"""Curated Free and LeetCode Premium problem registry mapped to Nebius Round 1 & Round 2."""
 
 import hashlib
 
@@ -12,6 +12,12 @@ from nebius_prep.models import (
 )
 
 
+PREMIUM_AUTH_NOTE: str = (
+    "LeetCode Premium problem: ensure LEETCODE_SESSION (and optional "
+    "LEETCODE_CSRFTOKEN) is set in ~/.env so leetcode-mcp authenticates "
+    "automatically."
+)
+
 _COMMON_PRODUCTION_CONSTRAINTS: tuple[str, ...] = (
     "State step-by-step plan, time/auxiliary space Big-O, and boundary cases before coding.",
     "Use descriptive domain identifiers (forbid throwaway names such as tmp, arr2, res1).",
@@ -23,14 +29,39 @@ _LANGUAGE_SUPPORT_NOTES: dict[TargetLanguage, str] = {
     "python": "Supported natively by /leetcode-setup (Python 3.15 + pytest 9+ under src/python/leet_code/).",
     "rust": "Supported natively by /leetcode-setup (Rust 1.100+ Ed. 2024 under src/rust/leet_code/).",
     "go": (
-        "Go 1.24+ is supported immediately in nebius-coding-proctor live browser-style drills "
-        "and nebius-prep katas; /leetcode-setup currently scaffolds cpp, python, and rust until "
-        "the repository Go LeetCode track is added."
+        "Go 1.27+ (1.27.4) is supported immediately in nebius-coding-proctor live "
+        "browser-style drills and nebius-prep katas; /leetcode-setup currently "
+        "scaffolds cpp, python, and rust until the repository Go LeetCode track "
+        "is added."
     ),
 }
 
 NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
-    # 1. in-place-buffers (6 free problems)
+    # 1. in-place-buffers (2 Premium + 6 Free = 8 problems)
+    ProblemEntry(
+        frontend_id=186,
+        slug="reverse-words-in-a-string-ii",
+        title="Reverse Words in a String II",
+        difficulty="Medium",
+        category="in-place-buffers",
+        rounds=(1, 2),
+        is_paid_only=True,
+        nebius_rationale="Tests strict O(1) auxiliary space two-phase slice reversal on mutable byte buffers.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="In-place tokenization of pre-allocated ring-buffer frames without heap copies.",
+    ),
+    ProblemEntry(
+        frontend_id=271,
+        slug="encode-and-decode-strings",
+        title="Encode and Decode Strings",
+        difficulty="Medium",
+        category="in-place-buffers",
+        rounds=(1, 2),
+        is_paid_only=True,
+        nebius_rationale="Evaluates binary-safe length-prefixed wire framing immune to embedded delimiter bytes.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Framing arbitrary UTF-8/binary Redfish and gNMI metadata payloads over byte streams.",
+    ),
     ProblemEntry(
         frontend_id=443,
         slug="string-compression",
@@ -97,7 +128,31 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Bounding burst queue depth across uneven egress link capacities.",
     ),
-    # 2. sliding-window (6 free problems)
+    # 2. sliding-window (2 Premium + 6 Free = 8 problems)
+    ProblemEntry(
+        frontend_id=362,
+        slug="design-hit-counter",
+        title="Design Hit Counter",
+        difficulty="Medium",
+        category="sliding-window",
+        rounds=(1, 2),
+        is_paid_only=True,
+        nebius_rationale="Probes fixed-bucket circular timestamp aggregation vs unbounded event queues.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="300-second rolling Xid/PFC burst counters under high-concurrency telemetry ingestion.",
+    ),
+    ProblemEntry(
+        frontend_id=340,
+        slug="longest-substring-with-at-most-k-distinct-characters",
+        title="Longest Substring with At Most K Distinct Characters",
+        difficulty="Medium",
+        category="sliding-window",
+        rounds=(1, 2),
+        is_paid_only=True,
+        nebius_rationale="Tests exact zero-count map eviction invariants including k=0 boundary discipline.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Bounding distinct active flow/tenant labels in fixed-SRAM telemetry windows.",
+    ),
     ProblemEntry(
         frontend_id=3,
         slug="longest-substring-without-repeating-characters",
@@ -137,7 +192,7 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         title="Max Consecutive Ones III",
         difficulty="Medium",
         category="sliding-window",
-        rounds=(1,),
+        rounds=(1, 2),
         nebius_rationale="Cleanly tests error-budget window shrinking on binary health probe streams.",
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Evaluating ClusterMAX node uptime windows under bounded probe error budgets.",
@@ -164,7 +219,55 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Tracking rolling peak GPU junction temperature and 50V shelf power spikes.",
     ),
-    # 3. trees-graphs-dfs (6 free problems)
+    # 3. trees-graphs-dfs (4 Premium + 6 Free = 10 problems)
+    ProblemEntry(
+        frontend_id=261,
+        slug="graph-valid-tree",
+        title="Graph Valid Tree",
+        difficulty="Medium",
+        category="trees-graphs-dfs",
+        rounds=(1, 2),
+        is_paid_only=True,
+        nebius_rationale="Tests E == V - 1 short-circuit invariant combined with Union-Find or iterative BFS/DFS.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Verifying loop-free management spanning trees and OOB BMC switch topologies.",
+    ),
+    ProblemEntry(
+        frontend_id=323,
+        slug="number-of-connected-components-in-an-undirected-graph",
+        title="Number of Connected Components in an Undirected Graph",
+        difficulty="Medium",
+        category="trees-graphs-dfs",
+        rounds=(1,),
+        is_paid_only=True,
+        nebius_rationale="Evaluates Union-Find path compression + union-by-rank vs iterative graph traversal.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Counting isolated NVLink / InfiniBand rail partitions after spine link flaps.",
+    ),
+    ProblemEntry(
+        frontend_id=1136,
+        slug="parallel-courses",
+        title="Parallel Courses",
+        difficulty="Medium",
+        category="trees-graphs-dfs",
+        rounds=(2,),
+        is_paid_only=True,
+        nebius_rationale="Measures critical-path depth across level-synchronous Kahn topological waves with cycle detection.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Computing minimum staged firmware/SONiC rollout waves across dependent switch tiers.",
+    ),
+    ProblemEntry(
+        frontend_id=269,
+        slug="alien-dictionary",
+        title="Alien Dictionary",
+        difficulty="Hard",
+        category="trees-graphs-dfs",
+        rounds=(2,),
+        is_paid_only=True,
+        nebius_rationale="High-signal Round 2 Hard catching invalid prefix-length ordering and cycle traps.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Inferring strict hardware bring-up precedence constraints from ordered trace logs.",
+    ),
     ProblemEntry(
         frontend_id=207,
         slug="course-schedule",
@@ -231,7 +334,43 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Scoring worst-case latency paths across PCIe Gen5 retimers and NVLink switches.",
     ),
-    # 4. intervals-scheduling (6 free problems)
+    # 4. intervals-scheduling (3 Premium + 7 Free = 10 problems)
+    ProblemEntry(
+        frontend_id=253,
+        slug="meeting-rooms-ii",
+        title="Meeting Rooms II",
+        difficulty="Medium",
+        category="intervals-scheduling",
+        rounds=(1, 2),
+        is_paid_only=True,
+        nebius_rationale="Canonical sweep-line / min-heap peak concurrency sizing with half-open endpoint discipline.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Computing minimum NVL72 compute-tray racks required for overlapping Slurm reservations.",
+    ),
+    ProblemEntry(
+        frontend_id=252,
+        slug="meeting-rooms",
+        title="Meeting Rooms",
+        difficulty="Easy",
+        category="intervals-scheduling",
+        rounds=(1,),
+        is_paid_only=True,
+        nebius_rationale="Fast Round 1 check for sort-by-start and adjacent boundary (end == next_start) clarity.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Detecting conflicting single-rack maintenance or BMC firmware flash leases.",
+    ),
+    ProblemEntry(
+        frontend_id=759,
+        slug="employee-free-time",
+        title="Employee Free Time",
+        difficulty="Hard",
+        category="intervals-scheduling",
+        rounds=(2,),
+        is_paid_only=True,
+        nebius_rationale="Tests k-way sorted interval merge via min-heap in O(N log K) vs full O(N log N) flatten.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Finding cluster-wide quiet windows across K multi-tenant Slurm/Soperator queues for fabric upgrades.",
+    ),
     ProblemEntry(
         frontend_id=56,
         slug="merge-intervals",
@@ -272,7 +411,7 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         difficulty="Medium",
         category="intervals-scheduling",
         rounds=(2,),
-        nebius_rationale="Free LeetCode concurrency peak tracker analogous to minimum GPU/room allocation.",
+        nebius_rationale="Inclusive-endpoint concurrency peak tracker complementing half-open Meeting Rooms II.",
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Sizing standby GB200 compute-tray pools for overlapping tenant reservations.",
     ),
@@ -298,7 +437,66 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Scheduling spot vs reserved multi-GPU Slurm batch jobs for maximum utilization.",
     ),
-    # 5. systems-design-ds (6 free problems)
+    ProblemEntry(
+        frontend_id=1606,
+        slug="find-servers-that-handled-most-number-of-requests",
+        title="Find Servers That Handled Most Number of Requests",
+        difficulty="Hard",
+        category="intervals-scheduling",
+        rounds=(2,),
+        nebius_rationale="Evaluates busy-heap + ordered-ring wrap-around routing onto healthy server pools.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Routing Regional Provisioning API RPCs across modulo-ring workers during node drains.",
+    ),
+    # 5. systems-design-ds (4 Premium + 7 Free = 11 problems)
+    ProblemEntry(
+        frontend_id=1242,
+        slug="web-crawler-multithreaded",
+        title="Web Crawler Multithreaded",
+        difficulty="Medium",
+        category="systems-design-ds",
+        rounds=(2,),
+        is_paid_only=True,
+        nebius_rationale="Tests bounded worker pools, atomic deduplication before enqueue, and deadlock-free termination.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Concurrent fleet-wide Redfish / gNMI topology discovery across 50,000 endpoints.",
+    ),
+    ProblemEntry(
+        frontend_id=1188,
+        slug="design-bounded-blocking-queue",
+        title="Design Bounded Blocking Queue",
+        difficulty="Medium",
+        category="systems-design-ds",
+        rounds=(2,),
+        is_paid_only=True,
+        nebius_rationale="Probes condition-variable `while` predicate loops and spurious-wakeup-safe ring buffers.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Backpressure-bounded producer/consumer telemetry rings between NIC pollers and exporters.",
+    ),
+    ProblemEntry(
+        frontend_id=359,
+        slug="logger-rate-limiter",
+        title="Logger Rate Limiter",
+        difficulty="Easy",
+        category="systems-design-ds",
+        rounds=(1,),
+        is_paid_only=True,
+        nebius_rationale="Tests TTL deduplication state and memory eviction when unique message keys grow unboundedly.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Suppressing flapping optical transceiver and Xid alert storms in NOC pipelines.",
+    ),
+    ProblemEntry(
+        frontend_id=588,
+        slug="design-in-memory-file-system",
+        title="Design In-Memory File System",
+        difficulty="Hard",
+        category="systems-design-ds",
+        rounds=(2,),
+        is_paid_only=True,
+        nebius_rationale="Round 2 Hard testing clean trie/inode hierarchy separation and lexicographical directory views.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Modeling tmpfs / squashfs initramfs overlay trees and hierarchical NetBox device paths.",
+    ),
     ProblemEntry(
         frontend_id=146,
         slug="lru-cache",
@@ -344,6 +542,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         systems_followup_anchor="Sampling healthy standby servers in O(1) from READY_POOL for instant boot.",
     ),
     ProblemEntry(
+        frontend_id=622,
+        slug="design-circular-queue",
+        title="Design Circular Queue",
+        difficulty="Medium",
+        category="systems-design-ds",
+        rounds=(1, 2),
+        nebius_rationale="Validates fixed-capacity head/length modulo arithmetic distinguishing empty vs full rings.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Pre-allocated Linux NAPI, eBPF ringbuf, and NVMe FAIL_STATIC telemetry queues.",
+    ),
+    ProblemEntry(
         frontend_id=460,
         slug="lfu-cache",
         title="LFU Cache",
@@ -365,7 +574,19 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Online median/MAD baseline tracking for NCCL latency and GPU power telemetry.",
     ),
-    # 6. binary-search-bitmask (6 free problems)
+    # 6. binary-search-bitmask (1 Premium + 6 Free = 7 problems)
+    ProblemEntry(
+        frontend_id=1060,
+        slug="missing-element-in-sorted-array",
+        title="Missing Element in Sorted Array",
+        difficulty="Medium",
+        category="binary-search-bitmask",
+        rounds=(1, 2),
+        is_paid_only=True,
+        nebius_rationale="Tests monotonic missing-count predicate `nums[idx] - nums[0] - idx` binary search in O(log N).",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Locating the k-th dropped packet/fencing sequence number across sparse monotonic logs.",
+    ),
     ProblemEntry(
         frontend_id=875,
         slug="koko-eating-bananas",
@@ -434,6 +655,26 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
     ),
 )
 
+CURATED_MOCK_PAIRS: tuple[tuple[str, int, int], ...] = (
+    ("R2-P1", 443, 146),
+    ("R2-P2", 1004, 239),
+    ("R2-P3", 210, 1606),
+    ("R2-P4", 2406, 410),
+    ("R2-P5", 567, 460),
+    ("R2-P6", 981, 124),
+    ("R2-P7", 186, 269),
+    ("R2-P8", 362, 588),
+    ("R2-P9", 253, 759),
+    ("R2-P10", 271, 1242),
+)
+
+_PROBLEM_BY_ID: dict[int, ProblemEntry] = {
+    entry.frontend_id: entry for entry in NEBIUS_PROBLEM_CATALOG
+}
+_CURATED_PAIR_BY_ID: dict[str, tuple[int, int]] = {
+    pair_key: (id_one, id_two) for pair_key, id_one, id_two in CURATED_MOCK_PAIRS
+}
+
 
 def language_support_note(language: TargetLanguage) -> str:
     """Returns toolchain integration details for the requested target language.
@@ -452,19 +693,24 @@ def list_problems(
     interview_round: InterviewRound | None = None,
     category: ProblemCategory | None = None,
     difficulty: Difficulty | None = None,
+    include_paid: bool = True,
 ) -> tuple[ProblemEntry, ...]:
-    """Filters the curated free Nebius LeetCode catalog.
+    """Filters the curated Free + LeetCode Premium Nebius problem catalog.
 
     Args:
         interview_round: Optional round filter (``1`` or ``2``).
         category: Optional Nebius pattern category filter.
         difficulty: Optional LeetCode difficulty filter.
+        include_paid: Include LeetCode Premium (``is_paid_only=True``) problems
+            by default; pass ``False`` to restrict to public problems only.
 
     Returns:
         Tuple of matching ``ProblemEntry`` records in catalog order.
     """
     results: list[ProblemEntry] = []
     for entry in NEBIUS_PROBLEM_CATALOG:
+        if not include_paid and entry.is_paid_only:
+            continue
         if interview_round is not None and interview_round not in entry.rounds:
             continue
         if category is not None and entry.category != category:
@@ -501,20 +747,23 @@ def _deterministic_order(
     )
 
 
-def recommend_problems(
+def recommend_problems(  # ruff: ignore[too-many-arguments]
     *,
     interview_round: InterviewRound | None = None,
     category: ProblemCategory | None = None,
     difficulty: Difficulty | None = None,
+    include_paid: bool = True,
     count: int = 1,
     seed: int | None = None,
 ) -> tuple[ProblemEntry, ...]:
-    """Recommends non-premium Nebius LeetCode problems matching filter criteria.
+    """Recommends Nebius Free and LeetCode Premium problems matching filter criteria.
 
     Args:
         interview_round: Optional round filter (``1`` or ``2``).
         category: Optional Nebius pattern category filter.
         difficulty: Optional LeetCode difficulty filter.
+        include_paid: Include LeetCode Premium problems by default; pass ``False``
+            for free-only filtering.
         count: Maximum number of problems to return (must be ``>= 1``).
         seed: Optional deterministic seed for reproducible shuffling.
 
@@ -532,11 +781,13 @@ def recommend_problems(
         interview_round=interview_round,
         category=category,
         difficulty=difficulty,
+        include_paid=include_paid,
     )
     if not candidates:
         msg = (
-            "No free Nebius problems matched "
-            f"round={interview_round!r}, category={category!r}, difficulty={difficulty!r}."
+            "No Nebius problems matched "
+            f"round={interview_round!r}, category={category!r}, "
+            f"difficulty={difficulty!r}, include_paid={include_paid!r}."
         )
         raise ValueError(msg)
 
@@ -544,32 +795,92 @@ def recommend_problems(
     return ordered[:count]
 
 
+def _resolve_curated_pair(
+    pair_id: str,
+    *,
+    language: TargetLanguage,
+    include_paid: bool,
+) -> MockPairRecommendation:
+    """Resolves one of ``R2-P1`` through ``R2-P10`` by identifier.
+
+    Args:
+        pair_id: Curated pair identifier (such as ``"R2-P7"``).
+        language: Target implementation language.
+        include_paid: Whether LeetCode Premium pairs are allowed.
+
+    Returns:
+        Resolved ``MockPairRecommendation``.
+
+    Raises:
+        ValueError: If ``pair_id`` is unknown or requires Premium with ``include_paid=False``.
+    """
+    normalized = pair_id.strip().upper()
+    ids = _CURATED_PAIR_BY_ID.get(normalized)
+    if ids is None:
+        valid = ", ".join(key for key, _, _ in CURATED_MOCK_PAIRS)
+        msg = f"Unknown pair_id {pair_id!r}. Valid curated Round 2 pairs: {valid}."
+        raise ValueError(msg)
+
+    problem_one = _PROBLEM_BY_ID[ids[0]]
+    problem_two = _PROBLEM_BY_ID[ids[1]]
+    if not include_paid and (problem_one.is_paid_only or problem_two.is_paid_only):
+        msg = (
+            f"Curated pair {normalized} includes LeetCode Premium problems "
+            f"(#{problem_one.frontend_id}, #{problem_two.frontend_id}) and cannot "
+            "be selected with include_paid=False (--free-only)."
+        )
+        raise ValueError(msg)
+
+    return MockPairRecommendation(
+        language=language,
+        problem_one=problem_one,
+        problem_two=problem_two,
+        language_support_note=language_support_note(language),
+    )
+
+
 def build_mock_pair(
     *,
     language: TargetLanguage = "python",
     category: ProblemCategory | None = None,
+    pair_id: str | None = None,
+    include_paid: bool = True,
     seed: int | None = None,
 ) -> MockPairRecommendation:
-    """Selects a 90-minute Round 2 mock pair (1 Medium + 1 Hard) without spoilers.
+    """Selects a 90-minute Round 2 mock pair without algorithmic spoilers.
 
     Args:
         language: Target implementation language (`cpp`, `python`, `rust`, `go`).
         category: Optional category constraint for Problem 1.
+        pair_id: Optional curated pair identifier (``R2-P1`` through ``R2-P10``).
+        include_paid: Include LeetCode Premium problems by default; pass ``False``
+            for free-only pairing.
         seed: Optional deterministic seed for reproducible pair generation.
 
     Returns:
-        ``MockPairRecommendation`` containing Problem 1 (Medium) and Problem 2 (Hard).
+        ``MockPairRecommendation`` containing Problem 1 and Problem 2.
 
     Raises:
-        ValueError: If no matching Medium or Hard Round 2 problems exist.
+        ValueError: If ``pair_id`` is invalid or no matching Round 2 problems exist.
     """
+    if pair_id is not None:
+        return _resolve_curated_pair(
+            pair_id,
+            language=language,
+            include_paid=include_paid,
+        )
+
     medium_pool = list_problems(
         interview_round=2,
         category=category,
         difficulty="Medium",
+        include_paid=include_paid,
     )
     if not medium_pool:
-        msg = f"No Round 2 Medium problems available for category={category!r}."
+        msg = (
+            f"No Round 2 Medium problems available for category={category!r}, "
+            f"include_paid={include_paid!r}."
+        )
         raise ValueError(msg)
 
     seed_one = seed
@@ -578,17 +889,25 @@ def build_mock_pair(
 
     cross_category_hards = tuple(
         item
-        for item in list_problems(interview_round=2, difficulty="Hard")
+        for item in list_problems(
+            interview_round=2,
+            difficulty="Hard",
+            include_paid=include_paid,
+        )
         if item.category != problem_one.category and item.slug != problem_one.slug
     )
     fallback_hards = list_problems(
         interview_round=2,
         category=category,
         difficulty="Hard",
+        include_paid=include_paid,
     )
     hard_pool = cross_category_hards if category is None else fallback_hards
     if not hard_pool:
-        msg = f"No Round 2 Hard problems available for category={category!r}."
+        msg = (
+            f"No Round 2 Hard problems available for category={category!r}, "
+            f"include_paid={include_paid!r}."
+        )
         raise ValueError(msg)
 
     problem_two = _deterministic_order(hard_pool, seed_two)[0]
@@ -597,4 +916,34 @@ def build_mock_pair(
         problem_one=problem_one,
         problem_two=problem_two,
         language_support_note=language_support_note(language),
+    )
+
+
+def select_mock_pair(
+    *,
+    language: TargetLanguage = "python",
+    category: ProblemCategory | None = None,
+    pair_id: str | None = None,
+    include_paid: bool = True,
+    seed: int | None = None,
+) -> MockPairRecommendation:
+    """Alias for ``build_mock_pair`` supporting Free + LeetCode Premium Round 2 pairs.
+
+    Args:
+        language: Target implementation language (`cpp`, `python`, `rust`, `go`).
+        category: Optional category constraint for Problem 1.
+        pair_id: Optional curated pair identifier (``R2-P1`` through ``R2-P10``).
+        include_paid: Include LeetCode Premium problems by default; pass ``False``
+            for free-only pairing.
+        seed: Optional deterministic seed for reproducible pair generation.
+
+    Returns:
+        ``MockPairRecommendation`` containing Problem 1 and Problem 2.
+    """
+    return build_mock_pair(
+        language=language,
+        category=category,
+        pair_id=pair_id,
+        include_paid=include_paid,
+        seed=seed,
     )

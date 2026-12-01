@@ -1,5 +1,6 @@
 """Antigravity ``run_workflow`` script synthesizing labs & katas from references.
 
+Targets Python 3.15, ISO C23, ISO C++23, and Go 1.27+ (1.27.4 stable, ``go 1.27``).
 Launch via Antigravity's ``run_workflow`` tool:
 
     run_workflow(
@@ -154,7 +155,7 @@ def _build_module_synthesis_prompt(
     Args:
         item: Selected discovery dictionary for one reference section.
         refs_dir: Reference Markdown directory path.
-        languages: Target kata languages (`python`, `c23`, `cpp23`, `go`).
+        languages: Target kata languages (`python` 3.15, `c23`, `cpp23`, `go` 1.27+).
 
     Returns:
         Self-contained prompt string for a parallel synthesis worker.
@@ -189,9 +190,11 @@ def _build_module_synthesis_prompt(
         "self-test (`NEBIUS_LAB_SANDBOX_ROOT=$(mktemp -d)`): `inject_fault.sh --confirm-lab-vm` "
         "-> `verify_fix.sh` exits 1 -> `remediate_reference.sh --confirm-lab-vm` -> "
         "`verify_fix.sh` exits 0.\n"
-        f"6. Author TDD-red kata bundles for languages [{langs_csv}] under "
-        f"`.agents/scratch/nebius_katas/{kata_id}-<lang>/`, verifying stubs fail tests "
-        "cleanly (TDD-red) and `REFERENCE_SOLUTION.md` implementations pass 100%."
+        f"6. Author TDD-red kata bundles for languages [{langs_csv}] (targeting "
+        "Python 3.15, ISO C23, ISO C++23, and Go 1.27+ / 1.27.4 with `go 1.27` in "
+        f"`go.mod`) under `.agents/scratch/nebius_katas/{kata_id}-<lang>/`, verifying "
+        "stubs fail tests cleanly (TDD-red) and `REFERENCE_SOLUTION.md` "
+        "implementations pass 100%."
     )
 
 

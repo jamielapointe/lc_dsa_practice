@@ -1,4 +1,4 @@
-"""Multi-language TDD-red Infrastructure Coding Kata generator."""
+"""Multi-language TDD-red Infrastructure Coding Kata generator (Python 3.15, C23, C++23, Go 1.27+)."""
 
 from pathlib import Path
 
@@ -326,7 +326,7 @@ def generate_kata(
 
     Args:
         kata_id: Built-in kata identifier.
-        language: Target language (`python`, `c23`, `cpp23`, or `go`).
+        language: Target language (`python`, `c23`, `cpp23`, or `go` targeting Go 1.27+ / 1.27.4).
         output_dir: Optional output root or directory override.
 
     Returns:

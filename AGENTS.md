@@ -67,10 +67,11 @@ Detailed per-track rules live in flat `.agents/rules/*.md` files (Antigravity do
 
 Workspace plugins & skills:
 
-- **`.agents/plugins/leetcode`** (`leetcode-setup` + `leetcode` MCP via `pixi run --quiet leetcode-mcp`): **user MUST specify language (`cpp`, `python`, or
-  `rust`); ask if missing.**
-- **`.agents/plugins/nebius`** (`nebius-coding-proctor` + `nebius-practice`, CLI via `pixi run nebius-prep`): Nebius AI infrastructure prep — curated
-  `/leetcode-setup` scaffolding, strict no-AI Round 1/2 live coding proctor, broken GCP VM labs, and Python/C23/C++23/Go katas in `.agents/scratch/`.
+- **`.agents/plugins/leetcode`** (`leetcode-setup` + `leetcode` MCP via `pixi run --quiet leetcode-mcp`): scaffolds Free and **LeetCode Premium** problems
+  (`LEETCODE_SESSION` hot-reloaded from `~/.env`); **user MUST specify language (`cpp`, `python`, or `rust`); ask if missing.**
+- **`.agents/plugins/nebius`** (`nebius-coding-proctor` + `nebius-practice`, CLI via `pixi run nebius-prep`): Nebius AI infrastructure prep — curated Free +
+  LeetCode Premium `/leetcode-setup` scaffolding, strict no-AI Round 1/2 live coding proctor, broken GCP VM labs, and Python 3.15/C23/C++23/Go 1.27+ (`1.27.4`)
+  katas in `.agents/scratch/`.
 - **`.agents/plugins/systems`** (`systems-setup`, no MCP): scaffolds traceable specs (`docs/systems/<name>.md`), outline/stubs, and red tests (`cpp`, `c`, or
   `rust`).
 - **`.agents/skills/optimization-loop`**: C++23 systems benchmarking + Bayesian BEST + ROPE optimization loop.

@@ -1,11 +1,14 @@
-"""Nebius AI Infrastructure & Live Coding interview preparation package."""
+"""Nebius AI Infrastructure & Live Coding interview preparation package (Python 3.15, Go 1.27+, C++23, C23, Rust 1.100+)."""
 
 from nebius_prep.catalog import (
+    CURATED_MOCK_PAIRS,
     NEBIUS_PROBLEM_CATALOG,
+    PREMIUM_AUTH_NOTE,
     build_mock_pair,
     language_support_note,
     list_problems,
     recommend_problems,
+    select_mock_pair,
 )
 from nebius_prep.cli import app, main
 from nebius_prep.corpus import (
@@ -61,6 +64,7 @@ from nebius_prep.models import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "CURATED_MOCK_PAIRS",
     "DEFAULT_KATAS_OUTPUT_ROOT",
     "DEFAULT_LABS_OUTPUT_ROOT",
     "DEFAULT_REFERENCES_DIR",
@@ -69,6 +73,7 @@ __all__ = [
     "NEBIUS_KATAS",
     "NEBIUS_LAB_SCENARIOS",
     "NEBIUS_PROBLEM_CATALOG",
+    "PREMIUM_AUTH_NOTE",
     "PROBLEM_CATEGORIES",
     "TARGET_LANGUAGES",
     "VM_ARCHITECTURES",
@@ -109,4 +114,5 @@ __all__ = [
     "recommend_problems",
     "scaffold_custom_lab",
     "scan_corpus",
+    "select_mock_pair",
 ]

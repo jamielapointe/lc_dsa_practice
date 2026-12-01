@@ -9,6 +9,7 @@ from typing import Annotated
 from cyclopts import App, Parameter
 
 from nebius_prep.catalog import (
+    PREMIUM_AUTH_NOTE,
     build_mock_pair,
     language_support_note,
     list_problems,
@@ -43,7 +44,8 @@ app = App(
     name="nebius-prep",
     help=(
         "Nebius AI Infrastructure & Live Coding preparation toolkit: scan study "
-        "corpora, recommend free LeetCode drills, and generate GCP VM labs & katas."
+        "corpora, recommend Free and LeetCode Premium drills, and generate GCP VM "
+        "labs & Go 1.27+ / C++23 / C23 / Python 3.15 katas."
     ),
 )
 
@@ -51,13 +53,14 @@ app = App(
 @Parameter(name="*")
 @dataclass(slots=True, frozen=True, kw_only=True)
 class ProblemQueryFlags:
-    """Shared CLI filter flags for querying the free Nebius LeetCode catalog.
+    """Shared CLI filter flags for querying the Nebius Free + LeetCode Premium catalog.
 
     Attributes:
         interview_round: Optional Nebius round filter (1 or 2).
         category: Optional Nebius pattern category filter.
         difficulty: Optional LeetCode difficulty filter (`Easy`, `Medium`, `Hard`).
         language: Target implementation language (`cpp`, `python`, `rust`, `go`).
+        free_only: Restrict results to public non-Premium (`is_paid_only=False`) problems.
         as_json: Emit machine-readable JSON instead of human-readable tables.
     """
 
@@ -77,6 +80,7 @@ class ProblemQueryFlags:
         TargetLanguage,
         Parameter(name=["--language", "--lang", "-l"]),
     ] = "python"
+    free_only: Annotated[bool, Parameter(name="--free-only")] = False
     as_json: Annotated[bool, Parameter(name="--json")] = False
 
 
@@ -140,29 +144,34 @@ def cli_list_problems(
     *,
     flags: ProblemQueryFlags = ProblemQueryFlags(),
 ) -> None:
-    """Lists curated free LeetCode problems mapped to Nebius Round 1 & Round 2.
+    """Lists curated Free and LeetCode Premium problems mapped to Nebius Round 1 & 2.
 
     Args:
-        flags: Optional round, category, difficulty, language, and JSON flags.
+        flags: Optional round, category, difficulty, language, `--free-only`, and JSON flags.
     """
     entries = list_problems(
         interview_round=flags.interview_round,
         category=flags.category,
         difficulty=flags.difficulty,
+        include_paid=not flags.free_only,
     )
     if flags.as_json:
         _emit_json([entry.to_dict(flags.language) for entry in entries])
         return
 
+    scope_label = "Free-Only" if flags.free_only else "Free + Premium"
     lines = [
-        f"Curated Free Nebius Problems ({len(entries)} matches, language={flags.language}):",
+        f"Curated Nebius Problems ({len(entries)} matches, {scope_label}, language={flags.language}):",
     ]
     for entry in entries:
         rounds_label = ",".join(f"R{r}" for r in entry.rounds)
+        access_badge = " [Premium]" if entry.is_paid_only else ""
         lines.append(
-            f"  [{entry.frontend_id:>4}] {entry.slug} ({entry.difficulty}, "
+            f"  [{entry.frontend_id:>4}]{access_badge} {entry.slug} ({entry.difficulty}, "
             f"{entry.category}, {rounds_label}) -> {entry.leetcode_setup_prompt(flags.language)}"
         )
+    if any(entry.is_paid_only for entry in entries):
+        lines.append(f"Note: {PREMIUM_AUTH_NOTE}")
     _emit("\n".join(lines))
 
 
@@ -176,20 +185,23 @@ def cli_recommend(
     """Recommends non-spoiler Nebius LeetCode drills with /leetcode-setup prompts.
 
     Args:
-        flags: Round, category, difficulty, language, and JSON output flags.
+        flags: Round, category, difficulty, language, `--free-only`, and JSON output flags.
         count: Number of problems to recommend.
         seed: Optional integer seed for deterministic selection.
     """
+    include_paid = not flags.free_only
     picks = recommend_problems(
         interview_round=flags.interview_round,
         category=flags.category,
         difficulty=flags.difficulty,
+        include_paid=include_paid,
         count=count,
         seed=seed,
     )
     if flags.as_json:
         _emit_json({
             "language": flags.language,
+            "include_paid": include_paid,
             "language_support_note": language_support_note(flags.language),
             "recommendations": [item.to_dict(flags.language) for item in picks],
         })
@@ -200,52 +212,86 @@ def cli_recommend(
         f"Note: {language_support_note(flags.language)}",
     ]
     for item in picks:
+        access_badge = " [Premium]" if item.is_paid_only else ""
         lines.extend([
-            f"  - #{item.frontend_id} {item.title} (`{item.slug}`, {item.difficulty}, {item.category})",
+            f"  - #{item.frontend_id}{access_badge} {item.title} (`{item.slug}`, {item.difficulty}, {item.category})",
             f"    Prompt: {item.leetcode_setup_prompt(flags.language)}",
+        ])
+        if item.is_paid_only:
+            lines.append(f"    Auth Note: {PREMIUM_AUTH_NOTE}")
+        lines.extend([
             f"    Why Nebius Asks: {item.nebius_rationale}",
             f"    Post-Solve Systems Follow-Up: {item.systems_followup_anchor}",
         ])
     _emit("\n".join(lines))
 
 
-@app.command(name="mock-pair")
-def cli_mock_pair(
-    *,
-    language: Annotated[
-        TargetLanguage,
-        Parameter(name=["--language", "--lang", "-l"]),
-    ] = "python",
-    category: Annotated[
-        ProblemCategory | None,
-        Parameter(name=["--category", "-c"]),
-    ] = None,
-    seed: Annotated[int | None, Parameter(name="--seed")] = None,
-    as_json: Annotated[bool, Parameter(name="--json")] = False,
-) -> None:
-    """Generates a 90-minute Round 2 pair (1 Medium + 1 Hard) with zero spoilers.
+@Parameter(name="*")
+@dataclass(slots=True, frozen=True, kw_only=True)
+class MockPairFlags:
+    """CLI options for ``mock-pair``.
 
-    Args:
+    Attributes:
         language: Target implementation language (`cpp`, `python`, `rust`, `go`).
         category: Optional category constraint for Problem 1.
+        pair_id: Optional curated pair identifier (`R2-P1` through `R2-P10`).
+        free_only: Restrict pairing to public non-Premium (`is_paid_only=False`) problems.
         seed: Optional integer seed for reproducible pairing.
         as_json: Emit structured JSON output.
     """
-    pair = build_mock_pair(language=language, category=category, seed=seed)
-    if as_json:
+
+    language: Annotated[
+        TargetLanguage,
+        Parameter(name=["--language", "--lang", "-l"]),
+    ] = "python"
+    category: Annotated[
+        ProblemCategory | None,
+        Parameter(name=["--category", "-c"]),
+    ] = None
+    pair_id: Annotated[
+        str | None,
+        Parameter(name="--pair-id"),
+    ] = None
+    free_only: Annotated[bool, Parameter(name="--free-only")] = False
+    seed: Annotated[int | None, Parameter(name="--seed")] = None
+    as_json: Annotated[bool, Parameter(name="--json")] = False
+
+
+@app.command(name="mock-pair")
+def cli_mock_pair(
+    *,
+    flags: MockPairFlags = MockPairFlags(),
+) -> None:
+    """Generates a 90-minute Round 2 pair with zero algorithmic spoilers.
+
+    Args:
+        flags: Language, category, optional curated `--pair-id`, `--free-only`, seed, and JSON flags.
+    """
+    pair = build_mock_pair(
+        language=flags.language,
+        category=flags.category,
+        pair_id=flags.pair_id,
+        include_paid=not flags.free_only,
+        seed=flags.seed,
+    )
+    if flags.as_json:
         _emit_json(pair.to_dict())
         return
 
     p1 = pair.problem_one
     p2 = pair.problem_two
+    p1_badge = " [Premium]" if p1.is_paid_only else ""
+    p2_badge = " [Premium]" if p2.is_paid_only else ""
     lines = [
         f"Nebius 90-Minute Round 2 Live Coding Mock Pair (language={pair.language})",
         f"Note: {pair.language_support_note}",
-        f"  Problem 1 (~35-40m, {p1.difficulty}): #{p1.frontend_id} {p1.title} (`{p1.slug}`)",
+        f"  Problem 1 (~35-40m, {p1.difficulty}): #{p1.frontend_id}{p1_badge} {p1.title} (`{p1.slug}`)",
         f"    Setup: {p1.leetcode_setup_prompt(pair.language)}",
-        f"  Problem 2 (~45-50m, {p2.difficulty}): #{p2.frontend_id} {p2.title} (`{p2.slug}`)",
+        f"  Problem 2 (~45-50m, {p2.difficulty}): #{p2.frontend_id}{p2_badge} {p2.title} (`{p2.slug}`)",
         f"    Setup: {p2.leetcode_setup_prompt(pair.language)}",
     ]
+    if p1.is_paid_only or p2.is_paid_only:
+        lines.append(f"  Auth Note: {PREMIUM_AUTH_NOTE}")
     _emit("\n".join(lines))
 
 
@@ -397,11 +443,11 @@ def cli_generate_kata(
     ] = None,
     as_json: Annotated[bool, Parameter(name="--json")] = False,
 ) -> None:
-    """Generates a TDD-red infrastructure kata in Python, C23, C++23, or Go.
+    """Generates a TDD-red infrastructure kata in Python 3.15, C23, C++23, or Go 1.27+.
 
     Args:
         kata_id: Built-in kata identifier (defaults to ``fencing-token-cas-lease``).
-        language: Target kata language (`python`, `c23`, `cpp23`, or `go`).
+        language: Target kata language (`python`, `c23`, `cpp23`, or `go` for Go 1.27+ / 1.27.4).
         output_dir: Optional output directory override.
         as_json: Emit JSON manifest of generated files.
     """

@@ -146,9 +146,10 @@ pixi run pre-commit           # prek over the whole tree
 ## Adding a LeetCode problem
 
 Use the `leetcode` agent plugin and **always name the language**, for example "Set up LeetCode #1 in Python" or "Set up
-LeetCode #2 in C++". It fetches the problem, generates documented stubs and a 4-tier test suite that starts red, and
-verifies the build. See [`.agents/plugins/leetcode/README.md`](.agents/plugins/leetcode/README.md) and
-[`AGENTS.md`](AGENTS.md) for the file contracts.
+LeetCode #253 in C++". Both Free and **LeetCode Premium** problems are supported (set `LEETCODE_SESSION` and optional
+`LEETCODE_CSRFTOKEN` in `~/.env`; `leetcode-mcp` hot-reloads credentials without restarting). It fetches the problem, generates
+documented stubs and a 4-tier test suite that starts red, and verifies the build. See
+[`.agents/plugins/leetcode/README.md`](.agents/plugins/leetcode/README.md) and [`AGENTS.md`](AGENTS.md) for the file contracts.
 
 ## Adding a systems problem
 
@@ -194,15 +195,16 @@ Rust crash course and senior interview preparation workflow tailored for veteran
 Use the `nebius` agent plugin ([`.agents/plugins/nebius/README.md`](.agents/plugins/nebius/README.md)) and `pixi run nebius-prep` for
 Nebius AI cloud / GPUaaS infrastructure engineering and live coding interview preparation:
 
-- **`nebius-coding-proctor`**: Recommends Nebius-aligned free LeetCode problems and delegates scaffolding to `/leetcode-setup` (requiring
-  an explicit `cpp`, `python`, or `rust` language choice, with forward-compatible `go` guidance), runs strict no-AI 60-minute Round 1 and
-  90-minute Round 2 live coding mocks (mandatory pre-code plan gate, adversarial dry-run trace nudging, zero-throwaway-identifier audit),
-  and conducts post-solve systems follow-up interrogations.
+- **`nebius-coding-proctor`**: Recommends Nebius-aligned Free and **LeetCode Premium** problems (with `--free-only` as an opt-in
+  filter) and delegates scaffolding to `/leetcode-setup` (requiring an explicit `cpp`, `python`, or `rust` language choice, with
+  forward-compatible `go` guidance), runs strict no-AI 60-minute Round 1 and 90-minute Round 2 live coding mocks across Python 3.15,
+  Go 1.27+ (`1.27.4`), C++23, ISO C23, and Rust 1.100+ (mandatory pre-code plan gate, adversarial dry-run trace nudging,
+  zero-throwaway-identifier audit), and conducts post-solve systems follow-up interrogations.
 - **`nebius-practice` & `pixi run nebius-prep`**: Dynamically scans drop-in study documents in
   `.agents/plugins/nebius/skills/nebius-practice/references/*.md`, generates workstation-safe broken GCP VM troubleshooting lab bundles
   (`.agents/scratch/nebius_labs/<lab-id>/` with `inject_fault.sh --confirm-lab-vm`, `verify_fix.sh`, and `gcloud_vm_lab.sh`), scaffolds
   self-contained TDD-red infrastructure katas (`.agents/scratch/nebius_katas/<kata-id>-<lang>/` across Python 3.15, ISO C23, C++23, and
-  Go 1.24+), and synthesizes new labs/katas from newly added reference Markdown via Antigravity background workflows.
+  Go 1.27+ / `1.27.4`), and synthesizes new labs/katas from newly added reference Markdown via Antigravity background workflows.
 
 ## Quality gates
 

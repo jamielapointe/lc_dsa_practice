@@ -1,7 +1,7 @@
 # Nebius Live Coding Rubric, Rejection Traps & Language Checklists
 
 Detailed grading standard and Socratic coaching reference for **Nebius Round 1 (60-minute Preliminary SWE screen)** and **Round 2 (90-minute Technical Live
-Coding)** across **Python 3.15**, **Go 1.24+**, **C++23**, **ISO C23**, and **Rust 1.100+**.
+Coding)** across **Python 3.15**, **Go 1.27+** (`1.27.4`), **C++23**, **ISO C23**, and **Rust 1.100+**.
 
 ## 1. Scoring Rubric (Senior & Staff Bar, 0-4 Scale)
 
@@ -90,7 +90,7 @@ Use these exact patterns in Mode 2. Never use Unicode em-dashes or en-dashes, an
 - **Validation & Concurrency**: Raise explicit `ValueError` / `TypeError` on invalid public inputs (never use `assert` for runtime validation). In async/free-
   threaded `3.15t` follow-ups, flag CPU-bound work blocking an `asyncio` event loop (`asyncio.to_thread` / process pool) and unsynchronized shared state.
 
-### Go 1.24+ (Nebius GPUaaS Networks Track)
+### Go 1.27+ (`1.27.4`, Nebius GPUaaS Networks Track)
 
 - **Cancellation & Goroutine Lifecycle**: Any concurrent worker pool, stream consumer, or RPC helper must accept `ctx context.Context` as its **first
   parameter**, pair child contexts with `defer cancel()`, and select on `<-ctx.Done()` on both channel sends and receives so 2 KB goroutine stacks never leak.
@@ -104,10 +104,11 @@ Use these exact patterns in Mode 2. Never use Unicode em-dashes or en-dashes, an
   - Before shrinking a slice of pointers or structs containing pointers (`q = q[:newLen]`), call `clear(q[newLen:])` so the garbage collector can reclaim
     evicted elements immediately.
 - **Concurrency & Runtime Realism**: Remember `chan T` (`runtime.hchan`) acquires an internal lock per send/recv; for high-rate telemetry follow-ups, prefer
-  batching `*[]Sample` slices via `sync.Pool` and using `atomic.Pointer[Snapshot]` for lock-free read-heavy routing/SoT lookups. Never place `defer` inside an
-  unbounded loop (`defer` runs at function exit, not block exit).
+  batching `*[]Sample` slices via `sync.Pool`, using `atomic.Pointer[Snapshot]` for lock-free read-heavy routing/SoT lookups, using `new(expr)` for concise
+  inline pointer fields without temporary variables, and pairing `GOMEMLIMIT` with Go 1.27+'s Green Tea GC. Never place `defer` inside an unbounded loop
+  (`defer` runs at function exit, not block exit).
 - **Strings, Runes & Maps**: Distinguish `len(s)` / `s[i]` (UTF-8 bytes) from `for bytePos, r := range s` (`rune` codepoints). Never rely on Go `map` iteration
-  order (randomized across Go 1.24+ SwissTable buckets); sort keys explicitly when deterministic output is required.
+  order (randomized across Go 1.27+ SwissTable map buckets); sort keys explicitly when deterministic output is required.
 
 ### C++23 (`/cpp-pro` & `.agents/rules/cpp-and-c23.md`)
 

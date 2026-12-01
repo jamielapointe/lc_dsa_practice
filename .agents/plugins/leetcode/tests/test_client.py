@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
@@ -10,7 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from leetcode_mcp.client import LeetCodeClient
+from leetcode_mcp.client import LeetCodeClient, resolve_leetcode_credentials
 from leetcode_mcp.exceptions import (
     LeetCodeNetworkError,
     PremiumProblemError,
@@ -324,7 +325,42 @@ class TestFetchProblemDetails:
             await client.fetch_problem("Completely Unmatched Title")
 
     async def test_fetch_problem_premium_locked(self) -> None:
-        """Verify premium-only problem raises PremiumProblemError."""
+        """Verify unauthenticated premium-only problem raises actionable PremiumProblemError."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            del request
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "question": {
+                            "questionFrontendId": "253",
+                            "title": "Meeting Rooms II",
+                            "isPaidOnly": True,
+                            "content": None,
+                        }
+                    }
+                },
+            )
+
+        client = LeetCodeClient(transport=httpx.MockTransport(handler))
+        with pytest.raises(PremiumProblemError) as exc_info:
+            await client.fetch_problem("meeting-rooms-ii")
+        err_text = str(exc_info.value)
+        assert "Premium" in err_text
+        assert "no LEETCODE_SESSION" in err_text
+        assert "chmod 600 ~/.env" in err_text
+
+    async def test_fetch_problem_premium_expired_cookie_message_hides_secret(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Verify expired-session PremiumProblemError explains cause without leaking secrets."""
+        expired_session_cookie = "sess_expired_val_99"
+        expired_csrf_cookie = "csrf_expired_val_88"
+        monkeypatch.setenv("LEETCODE_SESSION", expired_session_cookie)
+        monkeypatch.setenv("LEETCODE_CSRFTOKEN", expired_csrf_cookie)
 
         def handler(request: httpx.Request) -> httpx.Response:
             del request
@@ -335,15 +371,319 @@ class TestFetchProblemDetails:
                         "question": {
                             "title": "Meeting Rooms II",
                             "isPaidOnly": True,
+                            "content": None,
                         }
                     }
                 },
             )
 
-        client = LeetCodeClient(transport=httpx.MockTransport(handler))
-        with pytest.raises(PremiumProblemError) as exc_info:
+        async with LeetCodeClient(transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(PremiumProblemError) as exc_info:
+                await client.fetch_problem("meeting-rooms-ii")
+
+        err_text = str(exc_info.value)
+        assert "despite LEETCODE_SESSION being configured" in err_text
+        assert "expired" in err_text
+        assert "active LeetCode Premium subscription" in err_text
+        assert expired_session_cookie not in err_text
+        assert expired_csrf_cookie not in err_text
+        captured = capsys.readouterr()
+        assert expired_session_cookie not in captured.out
+        assert expired_session_cookie not in captured.err
+        assert expired_csrf_cookie not in captured.out
+        assert expired_csrf_cookie not in captured.err
+
+    async def test_fetch_problem_premium_authenticated_succeeds(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify authenticated request for isPaidOnly=True problem returns ProblemDetails."""
+        env_file = tmp_path / "premium.env"
+        env_file.write_text(
+            'export LEETCODE_SESSION="sess_paid_ok"\nLEETCODE_CSRFTOKEN="csrf_paid_ok"\n',
+            encoding="utf-8",
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert (
+                request.headers.get("Cookie")
+                == "LEETCODE_SESSION=sess_paid_ok; csrftoken=csrf_paid_ok"
+            )
+            assert request.headers.get("x-csrftoken") == "csrf_paid_ok"
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "question": {
+                            "questionId": "253",
+                            "questionFrontendId": "253",
+                            "title": "Meeting Rooms II",
+                            "titleSlug": "meeting-rooms-ii",
+                            "difficulty": "Medium",
+                            "isPaidOnly": True,
+                            "content": (
+                                "<p>Given an array of meeting time intervals.</p>\n"
+                                "<p><strong>Constraints:</strong></p>\n"
+                                "<ul><li><code>1 &lt;= intervals.length &lt;= 10<sup>4</sup></code></li></ul>"
+                            ),
+                            "codeSnippets": [
+                                {
+                                    "langSlug": "cpp",
+                                    "code": "class Solution { public: int minMeetingRooms(vector<vector<int>>& intervals) {} };",
+                                },
+                                {
+                                    "langSlug": "python3",
+                                    "code": "class Solution:\n    def minMeetingRooms(self, intervals: list[list[int]]) -> int: ...",
+                                },
+                                {
+                                    "langSlug": "rust",
+                                    "code": "impl Solution { pub fn min_meeting_rooms(intervals: Vec<Vec<i32>>) -> i32 { 0 } }",
+                                },
+                            ],
+                            "sampleTestCase": "[[0,30],[5,10],[15,20]]",
+                            "exampleTestcaseList": [
+                                "[[0,30],[5,10],[15,20]]",
+                                "[[7,10],[2,4]]",
+                            ],
+                            "topicTags": [{"name": "Heap (Priority Queue)"}],
+                            "hints": ["Sort intervals by start time."],
+                        }
+                    }
+                },
+            )
+
+        async with LeetCodeClient(
+            transport=httpx.MockTransport(handler),
+            env_files=(env_file,),
+        ) as client:
+            prob = await client.fetch_problem("meeting-rooms-ii")
+
+        assert prob.frontend_id == 253
+        assert prob.slug == "meeting-rooms-ii"
+        assert prob.is_paid_only is True
+        assert "meeting time intervals" in prob.description_markdown
+        assert "minMeetingRooms" in prob.cpp_snippet
+        assert "minMeetingRooms" in prob.python_snippet
+        assert "min_meeting_rooms" in prob.rust_snippet
+        assert prob.constraints == ["1 <= intervals.length <= 10^4"]
+
+
+class TestCredentialParsing:
+    """Synchronous unit tests for ~/.env credential parsing and fallback order."""
+
+    def test_dotenv_parsing_export_quotes_comments_and_overrides(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Verify env file parser handles export prefixes, quotes, comments, and resets."""
+        monkeypatch.setenv("LEETCODE_SESSION", "   ")
+        env_file = tmp_path / ".env"
+        env_file.write_text(
+            "\n"
+            "# Leading comment line\n"
+            "MALFORMED_LINE_WITHOUT_EQUALS\n"
+            "   =empty_key_ignored\n"
+            "LEETCODE_SESSION=stale_value\n"
+            'export LEETCODE_SESSION = "sess_final#hash"   # inline comment after quote\n'
+            "export\tCSRFTOKEN='csrf_single_quoted' # tab export + trailing comment\n"
+            "UNQUOTED_EMPTY=# comment only\n",
+            encoding="utf-8",
+        )
+        session, csrf = resolve_leetcode_credentials(env_files=(env_file,))
+        assert session == "sess_final#hash"
+        assert csrf == "csrf_single_quoted"
+
+    def test_dotenv_cleared_key_and_unquoted_inline_comment(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify later empty assignment clears prior value and unquoted comments strip."""
+        first_file = tmp_path / "first.env"
+        first_file.write_text(
+            'LEETCODE_SESSION="temporary"\n'
+            'LEETCODE_SESSION=""\n'
+            "csrftoken=csrf_unquoted_ok # trailing note\n",
+            encoding="utf-8",
+        )
+        second_file = tmp_path / "second.env"
+        second_file.write_text(
+            "LEETCODE_SESSION=sess_from_fallback\n",
+            encoding="utf-8",
+        )
+        session, csrf = resolve_leetcode_credentials(
+            env_files=(first_file, second_file),
+        )
+        assert session == "sess_from_fallback"
+        assert csrf == "csrf_unquoted_ok"
+
+    def test_priority_order_environ_over_config_over_home_dotenv(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Verify os.environ > ~/.config/leetcode/credentials.env > ~/.env priority."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        home_env = tmp_path / ".env"
+        home_env.write_text(
+            "LEETCODE_SESSION=sess_home\nLEETCODE_CSRFTOKEN=csrf_home\n",
+            encoding="utf-8",
+        )
+        assert resolve_leetcode_credentials() == ("sess_home", "csrf_home")
+
+        cfg_env = tmp_path / ".config" / "leetcode" / "credentials.env"
+        cfg_env.parent.mkdir(parents=True)
+        cfg_env.write_text(
+            "LEETCODE_SESSION=sess_cfg\nLEETCODE_CSRFTOKEN=csrf_cfg\n",
+            encoding="utf-8",
+        )
+        assert resolve_leetcode_credentials() == ("sess_cfg", "csrf_cfg")
+
+        monkeypatch.setenv("LEETCODE_SESSION", "sess_env")
+        monkeypatch.setenv("LEETCODE_CSRFTOKEN", "csrf_env")
+        assert resolve_leetcode_credentials() == ("sess_env", "csrf_env")
+
+    def test_missing_home_or_unreadable_path_fails_closed(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify Path.home failure or directory path returns (None, None) safely."""
+        with patch.object(Path, "home", side_effect=RuntimeError("no home")):
+            assert resolve_leetcode_credentials() == (None, None)
+        assert resolve_leetcode_credentials(env_files=(tmp_path,)) == (None, None)
+
+
+class TestCredentialHotReload:
+    """Async tests for cookie header injection and live AsyncClient hot-reload."""
+
+    pytestmark = pytest.mark.asyncio
+
+    async def test_session_only_cookie_fallback_without_csrftoken(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify LEETCODE_SESSION alone injects Cookie header without x-csrftoken."""
+        env_file = tmp_path / ".env"
+        env_file.write_text('LEETCODE_SESSION="sess_only_token"\n', encoding="utf-8")
+
+        async with LeetCodeClient(env_files=(env_file,)) as client:
+            http_client = await client._get_client()
+            assert http_client.headers["Cookie"] == "LEETCODE_SESSION=sess_only_token"
+            assert "x-csrftoken" not in http_client.headers
+
+    async def test_csrftoken_without_session_omits_auth_headers(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify stray csrftoken without LEETCODE_SESSION sends no Cookie header."""
+        env_file = tmp_path / ".env"
+        env_file.write_text('LEETCODE_CSRFTOKEN="csrf_orphan"\n', encoding="utf-8")
+
+        async with LeetCodeClient(env_files=(env_file,)) as client:
+            http_client = await client._get_client()
+            assert "Cookie" not in http_client.headers
+            assert "x-csrftoken" not in http_client.headers
+
+    async def test_live_hot_reload_across_fetch_problem_calls(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Verify creating and updating ~/.env hot-reloads AsyncClient without restart."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        dotenv_path = tmp_path / ".env"
+        observed_cookies: list[str | None] = []
+        observed_csrf: list[str | None] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            cookie_hdr = request.headers.get("Cookie")
+            csrf_hdr = request.headers.get("x-csrftoken")
+            observed_cookies.append(cookie_hdr)
+            observed_csrf.append(csrf_hdr)
+            if not cookie_hdr or "LEETCODE_SESSION=" not in cookie_hdr:
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": {
+                            "question": {
+                                "questionFrontendId": "253",
+                                "title": "Meeting Rooms II",
+                                "isPaidOnly": True,
+                                "content": None,
+                            }
+                        }
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "question": {
+                            "questionId": "253",
+                            "questionFrontendId": "253",
+                            "title": "Meeting Rooms II",
+                            "titleSlug": "meeting-rooms-ii",
+                            "difficulty": "Medium",
+                            "isPaidOnly": True,
+                            "content": "<p>Premium problem content.</p>",
+                            "codeSnippets": [
+                                {"langSlug": "python3", "code": "class Solution: pass"},
+                            ],
+                            "sampleTestCase": "[[0,30]]",
+                            "exampleTestcaseList": ["[[0,30]]"],
+                            "topicTags": [],
+                            "hints": [],
+                        }
+                    }
+                },
+            )
+
+        async with LeetCodeClient(transport=httpx.MockTransport(handler)) as client:
+            # 1. Initial call with no ~/.env fails with missing-session PremiumProblemError.
+            with pytest.raises(PremiumProblemError, match="no LEETCODE_SESSION"):
+                await client.fetch_problem("meeting-rooms-ii")
+            first_http_client = client._client
+            assert first_http_client is not None
+
+            # 2. User creates ~/.env; same LeetCodeClient hot-reloads and succeeds.
+            dotenv_path.write_text(
+                'export LEETCODE_SESSION="sess_reload_1"\n'
+                'LEETCODE_CSRFTOKEN="csrf_reload_1"\n',
+                encoding="utf-8",
+            )
+            prob_v1 = await client.fetch_problem("meeting-rooms-ii")
+            assert prob_v1.is_paid_only is True
+            assert first_http_client.is_closed
+            second_http_client = client._client
+            assert second_http_client is not None
+            assert second_http_client is not first_http_client
+
+            # 3. Unchanged ~/.env reuses the pooled AsyncClient instance.
             await client.fetch_problem("meeting-rooms-ii")
-        assert "Premium" in str(exc_info.value)
+            assert client._client is second_http_client
+
+            # 4. Updating ~/.env to session-only rotates AsyncClient again.
+            dotenv_path.write_text(
+                'LEETCODE_SESSION="sess_reload_2"\n',
+                encoding="utf-8",
+            )
+            prob_v2 = await client.fetch_problem("meeting-rooms-ii")
+            assert prob_v2.is_paid_only is True
+            assert second_http_client.is_closed
+            assert client._client is not second_http_client
+
+        assert observed_cookies == [
+            None,
+            "LEETCODE_SESSION=sess_reload_1; csrftoken=csrf_reload_1",
+            "LEETCODE_SESSION=sess_reload_1; csrftoken=csrf_reload_1",
+            "LEETCODE_SESSION=sess_reload_2",
+        ]
+        assert observed_csrf == [None, "csrf_reload_1", "csrf_reload_1", None]
+        captured = capsys.readouterr()
+        assert not captured.out
+        for secret in ("sess_reload_1", "csrf_reload_1", "sess_reload_2"):
+            assert secret not in captured.err
 
 
 class TestNetworkResilience:

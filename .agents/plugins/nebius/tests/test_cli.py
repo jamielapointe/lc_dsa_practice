@@ -75,29 +75,62 @@ class TestNebiusPrepCli:
         ])
         assert "Scaffolded custom lab" in capsys.readouterr().out
 
-    def test_problem_commands_text_and_json(
+    def test_problem_commands_text_json_and_free_only_filter(
         self,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """`list-problems`, `recommend`, and `mock-pair` render cleanly."""
+        """`list-problems`, `recommend`, and `mock-pair` support Premium and `--free-only`."""
         main(["list-problems", "--round", "1", "--language", "cpp"])
-        assert "/leetcode-setup" in capsys.readouterr().out
+        list_text = capsys.readouterr().out
+        assert "/leetcode-setup" in list_text
+        assert "[Premium]" in list_text
+        assert "LEETCODE_SESSION" in list_text
+
+        main(["list-problems", "--free-only", "--language", "cpp"])
+        free_list_text = capsys.readouterr().out
+        assert "Free-Only" in free_list_text
+        assert "[Premium]" not in free_list_text
+        assert "LEETCODE_SESSION" not in free_list_text
 
         main(["list-problems", "--category", "sliding-window", "--json"])
         items = json.loads(capsys.readouterr().out)
-        assert len(items) == 6
+        assert len(items) == 8
+        assert any(item["is_paid_only"] is True for item in items)
 
-        main(["recommend", "--round", "2", "--language", "go", "--seed", "11"])
+        main(["list-problems", "--category", "sliding-window", "--free-only", "--json"])
+        free_items = json.loads(capsys.readouterr().out)
+        assert len(free_items) == 6
+        assert all(item["is_paid_only"] is False for item in free_items)
+
+        main(["recommend", "--round", "2", "--language", "go"])
         rec_text = capsys.readouterr().out
         assert "Nebius Recommendation" in rec_text
-        assert "Go 1.24+" in rec_text
+        assert "Go 1.27+" in rec_text
+        assert "[Premium]" in rec_text
+        assert "LEETCODE_SESSION" in rec_text
+
+        main(["recommend", "--round", "2", "--free-only", "--language", "python"])
+        free_rec_text = capsys.readouterr().out
+        assert "[Premium]" not in free_rec_text
+        assert "LEETCODE_SESSION" not in free_rec_text
 
         main(["recommend", "--round", "2", "--language", "python", "--json"])
         rec_json = json.loads(capsys.readouterr().out)
+        assert rec_json["include_paid"] is True
         assert len(rec_json["recommendations"]) == 1
 
-        main(["mock-pair", "--language", "rust", "--seed", "5"])
-        assert "90-Minute Round 2" in capsys.readouterr().out
+        main(["mock-pair", "--language", "rust", "--pair-id", "R2-P9"])
+        pair_text = capsys.readouterr().out
+        assert "90-Minute Round 2" in pair_text
+        assert "[Premium]" in pair_text
+        assert "meeting-rooms-ii" in pair_text
+        assert "employee-free-time" in pair_text
+        assert "LEETCODE_SESSION" in pair_text
+
+        main(["mock-pair", "--language", "rust", "--free-only", "--seed", "5"])
+        free_pair_text = capsys.readouterr().out
+        assert "[Premium]" not in free_pair_text
+        assert "LEETCODE_SESSION" not in free_pair_text
 
         main(["mock-pair", "--language", "python", "--seed", "5", "--json"])
         pair_json = json.loads(capsys.readouterr().out)
