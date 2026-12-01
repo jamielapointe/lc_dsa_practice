@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="chassisFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#182232" />
+      <stop offset="100%" stop-color="#0B111E" />
+    </linearGradient>
+    <linearGradient id="railCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+    <linearGradient id="amberPulse" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
+  </defs>
+
+  <!-- Interconnect Rails & Peripheral GPU Cluster Nodes (>= 12.5% outer margin: [16, 112]) -->
+  <g stroke="url(#railCyan)" stroke-width="3.5" stroke-linecap="round">
+    <!-- Top / Bottom / Left / Right NVLink & Fabric Rails -->
+    <line x1="46" y1="22" x2="46" y2="34" />
+    <line x1="64" y1="18" x2="64" y2="34" />
+    <line x1="82" y1="22" x2="82" y2="34" />
+    <line x1="46" y1="94" x2="46" y2="106" />
+    <line x1="64" y1="94" x2="64" y2="110" />
+    <line x1="82" y1="94" x2="82" y2="106" />
+    <line x1="22" y1="46" x2="34" y2="46" />
+    <line x1="18" y1="64" x2="34" y2="64" />
+    <line x1="22" y1="82" x2="34" y2="82" />
+    <line x1="94" y1="46" x2="106" y2="46" />
+    <line x1="94" y1="64" x2="110" y2="64" />
+    <line x1="94" y1="82" x2="106" y2="82" />
+    <!-- Diagonal Clos / Mesh Links -->
+    <line x1="26" y1="26" x2="38" y2="38" />
+    <line x1="102" y1="26" x2="90" y2="38" />
+    <line x1="26" y1="102" x2="38" y2="90" />
+    <line x1="102" y1="102" x2="90" y2="90" />
+  </g>
+
+  <!-- Corner Leaf Switch / Compute Tray Nodes -->
+  <g fill="#0F172A" stroke="url(#amberPulse)" stroke-width="3">
+    <circle cx="23" cy="23" r="6" />
+    <circle cx="105" cy="23" r="6" />
+    <circle cx="23" cy="105" r="6" />
+    <circle cx="105" cy="105" r="6" />
+  </g>
+
+  <!-- Cardinal Spine / Fabric Endpoint Nodes -->
+  <g fill="#0284C7" stroke="#E0F2FE" stroke-width="2">
+    <circle cx="64" cy="19" r="4" />
+    <circle cx="64" cy="109" r="4" />
+    <circle cx="19" cy="64" r="4" />
+    <circle cx="109" cy="64" r="4" />
+  </g>
+
+  <!-- Central GPU Die & Live-Coding Terminal Package -->
+  <rect x="32" y="32" width="64" height="64" rx="14" fill="url(#chassisFill)" stroke="url(#railCyan)" stroke-width="3.5" />
+  <rect x="39" y="39" width="50" height="50" rx="9" fill="none" stroke="#334155" stroke-width="1.5" />
+
+  <!-- Terminal Prompt Chevron `>` and Cursor `_` -->
+  <path d="M47 53 L59 64 L47 75" fill="none" stroke="url(#amberPulse)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+  <line x1="65" y1="75" x2="81" y2="75" stroke="#38BDF8" stroke-width="5.5" stroke-linecap="round" />
+
+  <!-- Telemetry Status LED -->
+  <circle cx="79" cy="49" r="3.5" fill="#22D3EE" />
+</svg>

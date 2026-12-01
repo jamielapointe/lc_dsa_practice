@@ -67,6 +67,8 @@ include = [
   "src/python",
   ".agents/plugins/leetcode/src",
   ".agents/plugins/leetcode/tests",
+  ".agents/plugins/nebius/src",
+  ".agents/plugins/nebius/tests",
   "scripts",
   "test/python",
   "notebooks",
@@ -75,6 +77,7 @@ extraPaths = [
   ".",
   "src/python",
   ".agents/plugins/leetcode/src",
+  ".agents/plugins/nebius/src",
 ]
 pythonVersion = "3.15"
 typeCheckingMode = "strict"
@@ -87,6 +90,7 @@ root = "test/python"
 extraPaths = [
   ".",
   "src/python",
+  ".agents/plugins/nebius/src",
 ]
 reportPrivateUsage = false
 
@@ -97,15 +101,24 @@ extraPaths = [
 ]
 reportPrivateUsage = false
 
+[[tool.basedpyright.executionEnvironments]]
+root = ".agents/plugins/nebius/tests"
+extraPaths = [
+  ".agents/plugins/nebius/src",
+]
+reportPrivateUsage = false
+
 [tool.coverage.run]
 branch = true
 omit = [
   "*/.agents/plugins/leetcode/tests/*",
+  "*/.agents/plugins/nebius/tests/*",
   "*/test/*",
 ]
 source = [
   "src/python/leet_code",
   ".agents/plugins/leetcode/src/leetcode_mcp",
+  ".agents/plugins/nebius/src/nebius_prep",
 ]
 
 [tool.coverage.report]
@@ -120,6 +133,7 @@ show_missing = true
 
 [tool.deptry]
 extend_exclude = [
+  "\\.agents/plugins/nebius/skills/nebius-practice/workflows",
   "\\.agents/(scratch|swarm|teamwork|tmp|workflows)",
   "benchmarks",
   "build",
@@ -133,6 +147,7 @@ extend_exclude = [
 known_first_party = [
   "leet_code",
   "leetcode_mcp",
+  "nebius_prep",
   "scripts",
 ]
 
@@ -170,11 +185,13 @@ minversion = "9.0"
 pythonpath = [
   ".",
   ".agents/plugins/leetcode/src",
+  ".agents/plugins/nebius/src",
   "src/python",
 ]
 strict = true
 testpaths = [
   ".agents/plugins/leetcode/tests",
+  ".agents/plugins/nebius/tests",
   "test/python",
 ]
 asyncio_mode = "auto"
@@ -207,6 +224,7 @@ preview = true
 src = [
   ".",
   ".agents/plugins/leetcode/src",
+  ".agents/plugins/nebius/src",
   "src/python",
 ]
 target-version = "py315"
@@ -273,6 +291,19 @@ lines-after-imports = 2
   "magic-value-comparison",
   "no-self-use",
   "suspicious-non-cryptographic-random-usage",
+  "typing-only-first-party-import",
+  "undocumented-public-method",
+]
+".agents/plugins/nebius/tests/**" = [
+  "assert",
+  "docstring-missing-returns",
+  "docstring-missing-yields",
+  "magic-value-comparison",
+  "no-self-use",
+  "start-process-with-partial-path",
+  "subprocess-without-shell-equals-true",
+  "suspicious-non-cryptographic-random-usage",
+  "suspicious-subprocess-import",
   "typing-only-first-party-import",
   "undocumented-public-method",
 ]
@@ -381,6 +412,7 @@ extra-paths = [
   ".",
   "src/python",
   ".agents/plugins/leetcode/src",
+  ".agents/plugins/nebius/src",
 ]
 
 [tool.ty.src]
@@ -388,6 +420,8 @@ include = [
   "src/python",
   ".agents/plugins/leetcode/src",
   ".agents/plugins/leetcode/tests",
+  ".agents/plugins/nebius/src",
+  ".agents/plugins/nebius/tests",
   "scripts",
   "test/python",
   "notebooks",
