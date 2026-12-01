@@ -22,6 +22,12 @@ target_sources(
             FILES "${PROJECT_SOURCE_DIR}/src/include/systems/platform.h"
 )
 target_compile_features(systems_c_platform INTERFACE c_std_23 cxx_std_23)
+target_link_libraries(systems_c_platform INTERFACE project_options)
+target_compile_options(
+    systems_c_platform
+    INTERFACE
+        "$<BUILD_INTERFACE:$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,systems_c_platform_verify_interface_header_sets>:$<TARGET_PROPERTY:project_warnings,INTERFACE_COMPILE_OPTIONS>>>"
+)
 target_compile_definitions(
     systems_c_platform
     INTERFACE $<BUILD_INTERFACE:$<$<BOOL:${HAVE_STDBIT_H}>:HAVE_STDBIT_H=1>>
@@ -92,6 +98,11 @@ function(systems_c_add_library name)
         ${target_name}
         PRIVATE project_options project_warnings project_sanitizers project_architecture
         PUBLIC systems_c::platform ${ARG_LIBS}
+    )
+    target_compile_options(
+        ${target_name}
+        INTERFACE
+            "$<BUILD_INTERFACE:$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,${target_name}_verify_interface_header_sets>:$<TARGET_PROPERTY:project_warnings,INTERFACE_COMPILE_OPTIONS>>>"
     )
 
     if(CMAKE_C_CLANG_TIDY)
