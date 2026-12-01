@@ -27,12 +27,16 @@ block(SCOPE_FOR VARIABLES POLICIES DIAGNOSTICS)
         -Wsign-conversion
         -Wshadow
         -Wcast-align
+        -Wcast-qual
         -Wunused
         -Wnull-dereference
         -Wdouble-promotion
         -Wformat=2
         -Wformat-security
         -Wimplicit-fallthrough
+        -Wundef
+        -Wswitch-enum
+        -Wvla
     )
 
     if(WARNINGS_AS_ERRORS)
@@ -47,11 +51,7 @@ block(SCOPE_FOR VARIABLES POLICIES DIAGNOSTICS)
         -Wmissing-declarations
         -Wold-style-definition
         -Wbad-function-cast
-        -Wvla
-        -Wcast-qual
         -Wwrite-strings
-        -Wundef
-        -Wswitch-enum
     )
 
     set(_gcc_warnings -Wmisleading-indentation -Wduplicated-cond -Wduplicated-branches -Wlogical-op)

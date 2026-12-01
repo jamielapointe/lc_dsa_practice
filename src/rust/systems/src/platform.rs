@@ -1,16 +1,16 @@
 //! Operating-system capability flags and architectural constants for the systems track.
 //!
 //! Mirrors `src/include/systems/platform.hpp` and `platform.h`.
-//! Supports Linux (`x86_64`, `aarch64`) and macOS Apple Silicon (`arm64`).
+//! Supports Linux (`x86_64`, `aarch64`, `riscv64`) and macOS Apple Silicon (`arm64`).
 
 /// Cache-line size used to separate data written by different cores or
-/// processes (false-sharing avoidance) in shared layouts. Apple Silicon
-/// uses a 128-byte coherence granule (`hw.cachelinesize`).
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+/// processes (false-sharing avoidance) in shared layouts. `AArch64` targets
+/// (Linux `aarch64` and macOS Apple Silicon `arm64`) standardize on 128 bytes.
+#[cfg(target_arch = "aarch64")]
 pub const CACHE_LINE_SIZE: usize = 128;
 
-/// Cache-line size for Linux and other platforms (64 bytes).
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+/// Cache-line size for `x86_64`, `riscv64`, and other non-`AArch64` platforms (64 bytes).
+#[cfg(not(target_arch = "aarch64"))]
 pub const CACHE_LINE_SIZE: usize = 64;
 
 /// Longest portable POSIX shared-memory object name, including the leading `/`.
@@ -29,6 +29,9 @@ pub const IS_AARCH64: bool = cfg!(target_arch = "aarch64");
 
 /// True if running on 64-bit x86 (`x86_64`).
 pub const IS_X86_64: bool = cfg!(target_arch = "x86_64");
+
+/// True if running on 64-bit RISC-V (`riscv64`).
+pub const IS_RISCV64: bool = cfg!(target_arch = "riscv64");
 
 /// True if `MAP_POPULATE` is available for `mmap`. Only supported on Linux.
 pub const HAS_MAP_POPULATE: bool = IS_LINUX;
