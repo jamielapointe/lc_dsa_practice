@@ -8,9 +8,13 @@ globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/*
 
 ## Workspace & Toolchain Invariants
 
-- Target **Rust `1.100+`**, `edition = "2024"`, `resolver = "3"`, `rust-version = "1.100"`. Always invoke Cargo through `pixi run` (`test-rust`, `clippy`,
-  `format-rust`, `cov-rust`).
-- Cargo build artifacts isolate to `build/cargo/` via `.cargo/config.toml` (`target-dir = "build/cargo"`) and Pixi's `CARGO_TARGET_DIR`. Never commit `target/`.
+- Target **Rust `1.100+`**, `edition = "2024"`, `resolver = "3"`, `rust-version = "1.100"`. Always invoke Cargo through `pixi run` (`test-rust`, `miri-systems`,
+  `clippy`, `format-rust`, `cov-rust`, `audit`).
+- Cargo build artifacts isolate to `build/cargo/` via `.cargo/config.toml` (`target-dir = "build/cargo"`) and Pixi's `CARGO_TARGET_DIR`. Hermetic Miri
+  (`scripts/ci/run_miri.py`) caches its SHA-256-verified nightly toolchain and `MIRI_SYSROOT` in `build/miri/` and isolates ephemeral Miri build outputs to
+  `build/miri-target/`. Never commit `target/`.
+- Supply-chain gate: `pixi run audit` runs `scripts/ci/audit_cargo.py` across both root `Cargo.lock` and standalone Crubit interop crates alongside Python
+  `deptry` and `pip-audit`.
 - Formatting (`rustfmt.toml`): `max_width = 100`, `edition = "2024"`, `style_edition = "2024"`, `hex_literal_case = "Lower"`. Run `pixi run format-rust` and
   `pixi run format-toml` after `Cargo.toml` edits.
 - **Strict Clippy & Rustc lints** (`pixi run clippy` runs `--workspace --all-targets -- -D warnings`):
@@ -42,6 +46,9 @@ globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/*
 - Safe concurrency primitives (e.g., `BoundedFifo`) use `std::sync::{Mutex, Condvar}` with zero `unsafe` (`unsafe_code = "deny"`).
 - OS/FFI shared-memory modules (`shm_pubsub`, `platform`) isolate item-scoped `#[allow(unsafe_code)]` with multi-point `// SAFETY:` proofs — never crate-wide
   `#![allow(unsafe_code)]`.
+- Miri gate (`pixi run miri-systems`): runs `cargo miri test -p systems` with `-Zmiri-strict-provenance -Zmiri-symbolic-alignment-check`. Gate only real POSIX
+  `shm_open`/`mmap` fd tests with `#[cfg_attr(miri, ignore = ...)]` and keep aligned in-memory region tests exercising every `unsafe` header/slot/seqlock
+  pointer operation under Miri.
 - Tests cover 4 tiers (canonical, boundary/timeouts/drainage, RAII/drop invariants, multi-threaded MPMC stress) and declare ASPICE traceability tags
   (`// requirements: <PREFIX>-REQ-NNN`), verified by `pixi run check-traceability`.
 

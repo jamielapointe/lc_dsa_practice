@@ -10,8 +10,11 @@ globs: "src/include/**/*.hpp, src/include/**/*.h, src/cpp/**/*, src/c/**/*, test
 
 - Drive CMake strictly via `CMakePresets.json` (Schema v11, builds under `build/<preset>`): `pixi run cmake --workflow --preset <name>`. Avoid overriding with
   `ALLOW_NON_PIXI_TOOLCHAIN`.
-- Presets: `dev-debug`, `ci-debug`, `dev-release`, `asan`, `ubsan`, `tsan`, `coverage`, `benchmark`, `interop-debug`, `interop-release`, `sysroot-release`,
-  `cross-aarch64`, `cross-riscv64`.
+- Presets: `dev-debug`, `ci-debug`, `dev-release`, `systems-no-rtti`, `asan`, `ubsan`, `tsan`, `coverage`, `benchmark`, `interop-debug`, `interop-release`,
+  `sysroot-release`, `cross-aarch64`, `cross-riscv64`.
+- `systems-no-rtti` (`pixi run cpp-systems-no-rtti`) verifies `common`, `systems` (`src/{cpp,c}/systems/`), and `examples/{cpp,c}/systems/` under
+  `ENABLE_EXCEPTIONS=OFF` and `ENABLE_RTTI=OFF` (`-fno-exceptions -fno-rtti`), while full-repo presets retain `ENABLE_EXCEPTIONS=ON` and `ENABLE_RTTI=ON` for
+  LeetCode and GoogleTest targets.
 - Root `CMakeLists.txt` enforces `CMD_NON_TARGET_DIRECTIVE`, `CMD_INSTALL_ABSOLUTE_DESTINATION`, and `CMD_EXPERIMENTAL` as `SEND_ERROR`, requires C++23 / ISO
   C23 with extensions disabled, and emits CPS `PACKAGE_INFO` + SPDX 3.0.1 `SBOM` when `INSTALL_LC_DSA=ON`.
 - Keep `ENABLE_CXX_MODULES=OFF` by default so `ccache`, `clang-tidy`, and `misc-include-cleaner` stay deterministic.

@@ -39,15 +39,15 @@ Never recreate legacy `include/`, `src/*.cpp`, or `tests/` paths, and never use 
 
 ```bash
 pixi run test                                # C++ (dev-debug) + Python + Rust
-pixi run test-cpp | cpp-ci-debug | cpp-release | cpp-asan | cpp-ubsan | cpp-tsan
+pixi run test-cpp | cpp-ci-debug | cpp-release | cpp-systems-no-rtti | cpp-asan | cpp-ubsan | cpp-tsan
 pixi run test-python                         # pytest 9+ (live-network tests deselected)
-pixi run test-rust | clippy | format-rust    # Rust workspace tests, Clippy (-D warnings), rustfmt
+pixi run test-rust | miri-systems | clippy | format-rust # Rust workspace tests, Miri (systems), Clippy, rustfmt
 pixi run cov-cpp | cov-python | cov-rust     # coverage gates (>= 85%)
 pixi run crubit-bootstrap | test-interop | interop-release | examples-interop | clippy-interop
 pixi run cpp-benchmark | cpp-benchmark-build # local-only Google Benchmark suite
 pixi run check-traceability                  # docs/systems <-> C++/C/Rust test traceability
 pixi run nebius-prep --help                  # Nebius corpus, problem recommender, GCP labs & katas
-pixi run typecheck | audit | notebook-check  # basedpyright+ty, deptry+pip-audit, marimo --strict
+pixi run typecheck | audit | notebook-check  # basedpyright+ty, deptry+pip-audit+Cargo audit, marimo --strict
 pixi run format-toml | format-toml-check | format-cmake | format-cpp | lint | format | lint-md
 pixi run pre-commit                          # full prek gate; run before every commit
 ```
@@ -88,23 +88,25 @@ Always-enforced cross-cutting guardrails:
 
 | Area | Gate |
 | :--- | :--- |
-| C++23 & ISO C23 | `clang-format` (Google), `clang-tidy` (`WarningsAsErrors: "*"`), Google Integer Types, pure `-std=c23`, ASan/UBSan/TSan, >= 85% (`cov-cpp`) |
-| Rust 1.100+ | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`, >= 85% (`cov-rust`) |
+| C++23 & ISO C23 | `clang-format` (Google), `clang-tidy` (`WarningsAsErrors: "*"`), Google Integer Types, pure `-std=c23`, `-fno-exceptions -fno-rtti` (`cpp-systems-no-rtti`), ASan/UBSan/TSan, >= 85% (`cov-cpp`) |
+| Rust 1.100+ | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`, Miri (`miri-systems`), Cargo audit (`audit`), >= 85% (`cov-rust`) |
 | Python 3.15 | `ruff` (23 preview families, `RUF201`), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`), `audit`, >= 85% (`src/python/leet_code`, `leetcode_mcp`, `nebius_prep`) |
 | Notebooks | Marimo `0.25.2+` (`pixi run notebook-check`: `marimo check --strict`, headless run, embedded pytest) |
 | CMake, Docs & Hygiene | `gersemi` (100 cols), `rumdl` (160 cols GFM), `prek`, `tombi`, `gitleaks`, `actionlint`, `zizmor`, Renovate validator |
 
-Done means `pixi run pre-commit` and `pixi run test` pass (plus `pixi run cpp-tsan` for threading/systems changes and `pixi run check-traceability` for systems
-specs/tests). Fix root causes instead of suppressing; preserve untouched comments and docstrings.
+Done means `pixi run pre-commit` and `pixi run test` pass (plus `pixi run cpp-tsan`, `pixi run cpp-systems-no-rtti`, and `pixi run miri-systems` for
+threading/systems changes and `pixi run check-traceability` for systems specs/tests). Fix root causes instead of suppressing; preserve untouched comments and
+docstrings.
 
 ## Git, GitHub & supply-chain rules
 
 - Use `github-mcp-server` MCP tools for **all** GitHub platform actions (branches, issues, PRs, reviews, Actions). Never use `gh`.
 - Local `git` handles working-tree/branch ops (`status`, `diff`, `add`, `mv`, `commit`, feature-branch `push` except scaffolding skills). Work on feature
   branches, never `main`; use `git mv` for moves.
-- CI (`.github/workflows/ci.yml`) runs: `lint-and-hygiene` (`prek`, `audit`, Marimo checks/tests), `python-tests` (`cov-python`), `cpp-tests` (`cpp-release`),
-  `rust-tests` (all on Linux x86-64/arm64 + macOS), `cpp-coverage`, `sanitizers` (`asan`/`ubsan`/`tsan`), `rust-coverage`, and `crubit-interop` (bootstrap,
-  debug/release tests, examples, clippy on Linux x86-64 + macOS).
+- CI (`.github/workflows/ci.yml`) enforces 17 required check runs on `main`: `lint-and-hygiene` (`prek`, Python + Cargo `audit`, Marimo checks/tests),
+  `python-tests` (`cov-python`), `cpp-tests` (`cpp-release` + `cpp-systems-no-rtti`), `rust-tests` (`test-rust` + `miri-systems`) (all on Linux x86-64/arm64 +
+  macOS), `cpp-coverage`, `sanitizers` (`asan`/`ubsan`/`tsan`), `rust-coverage`, and `crubit-interop` (bootstrap, debug/release tests, examples, clippy on Linux
+  x86-64 + macOS), with flavor-isolated `actions/cache` keys (`build/.ccache`, `cargo-test`/`cargo-cov` `build/cargo`, `build/miri`, `build/crubit`).
 - Pin workflow `uses:` and remote pre-commit hooks to 40-char commit SHAs with version comments; look up SHAs via GitHub MCP, never from memory.
 
 ## Structure & rule maintenance checklist

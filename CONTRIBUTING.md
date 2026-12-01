@@ -22,8 +22,10 @@ This guide covers the development workflow, security policies, and dependency ma
    ```bash
    pixi run test-cpp        # GoogleTest via the dev-debug workflow preset (ASan, UBSan, clang-tidy)
    pixi run cpp-ci-debug    # GoogleTest via ci-debug workflow preset (ASan, UBSan, clang-tidy)
+   pixi run cpp-systems-no-rtti # systems & examples compiled with -fno-exceptions -fno-rtti (systems-no-rtti)
    pixi run test-python     # pytest 9+ (hypothesis, pytest-randomly)
    pixi run test-rust       # cargo test --workspace --all-targets
+   pixi run miri-systems    # hermetic Rust nightly Miri strict-provenance check on systems crate
    pixi run clippy          # cargo clippy --workspace --all-targets -- -D warnings
    pixi run cov-python      # Python coverage, >= 85%
    pixi run cov-cpp         # C++ coverage, >= 85%
@@ -40,7 +42,7 @@ This guide covers the development workflow, security policies, and dependency ma
    pixi run check-traceability  # systems specs (docs/systems) <-> GoogleTest RecordProperty / Rust // requirements: IDs
    pixi run nebius-prep --help  # Nebius corpus scanner, LeetCode recommender, GCP VM lab & kata CLI
    pixi run typecheck           # basedpyright (strict) && ty check
-   pixi run audit               # deptry && pip-audit
+   pixi run audit               # deptry, pip-audit, and Cargo supply-chain audit (workspace + interop)
    pixi run notebook-check      # marimo check --strict notebooks/
    pixi run format-toml-check   # tombi format --check
    pixi run lint
@@ -55,9 +57,12 @@ This guide covers the development workflow, security policies, and dependency ma
 
 - C++23 and ISO C23 (`-std=c23`) with CMake 4.5+ (`CMD_NON_TARGET_DIRECTIVE SEND_ERROR`, `FILE_SET HEADERS` and `FILE_SET sources TYPE SOURCES`,
   CPS `PACKAGE_INFO`, SPDX 3.0.1 `SBOM`), LLVM/Clang 23.1.5+, Google style (`.clang-format`), and strict `.clang-tidy`. Drive CMake only via
-  `CMakePresets.json` Schema v11 (`pixi run cmake --workflow --preset <name>` for `dev-debug`, `ci-debug`, `dev-release`, `asan`, `ubsan`, `tsan`,
-  `coverage`, `benchmark`, `interop-*`; plus `sysroot-release`, `cross-aarch64`, and `cross-riscv64` configure/build presets), never an ad hoc configure.
+  `CMakePresets.json` Schema v11 (`pixi run cmake --workflow --preset <name>` for `dev-debug`, `ci-debug`, `dev-release`, `systems-no-rtti`, `asan`,
+  `ubsan`, `tsan`, `coverage`, `benchmark`, `interop-*`; plus `sysroot-release`, `cross-aarch64`, and `cross-riscv64` configure/build presets), never an ad hoc
+  configure.
 - Rust crates target `1.100+` (`edition = "2024"`, `resolver = "3"`, `rust-version = "1.100"`; Crubit's hermetic sysroot pins `1.100.0`).
+  `pixi run miri-systems` verifies `src/rust/systems` under strict-provenance Miri (caching the nightly toolchain/sysroot in `build/miri/` and isolating
+  ephemeral artifacts in `build/miri-target/`), and `pixi run audit` audits both root `Cargo.lock` and standalone interop crates alongside Python dependencies.
 - Python 3.15 (`PEP 649` native annotations; `TID251` bans `from __future__ import annotations`; `PEP 810` `lazy import`, `PEP 814` `frozendict`,
   `PEP 661`, `PEP 750`), double quotes, 88 columns, grouped imports, Google-style docstrings, 23 Ruff families (`RUF201` full rule names), strict
   typing via `basedpyright` + `ty`, and >= 85% branch coverage (`pixi run cov-python`) across `src/python/leet_code`, `leetcode_mcp`, and `nebius_prep`.
@@ -95,6 +100,11 @@ This guide covers the development workflow, security policies, and dependency ma
 3. **Pre-commit freezing**: remote hooks in `.pre-commit-config.yaml` (run via `prek`) are pinned to commit SHAs with `# frozen: vX.Y.Z`.
 
 4. **Security linters**: workflows are validated by `actionlint` and `zizmor` locally and in CI.
+
+5. **Branch ruleset & isolated CI caching**: `main` requires all 17 check runs in `.github/workflows/ci.yml` to pass. `actions/cache` keys strictly isolate
+   `build/.ccache` per build/sanitizer flavor (`release`, `coverage`, `asan`, `ubsan`, `tsan`, `crubit` with `CCACHE_BASEDIR` and `CCACHE_NOHASHDIR=true`),
+   separate `cargo-test-` vs. `cargo-cov-` `build/cargo` caches so `cargo-llvm-cov` flags never thrash regular builds, and cache `build/miri` and
+   `build/crubit` toolchains independently.
 
 ## Automated dependency maintenance
 
