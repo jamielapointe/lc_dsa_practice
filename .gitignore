@@ -129,6 +129,7 @@ data/
 
 # direnv
 .envrc
+.env
 
 # Operating System & IDE Metadata
 .DS_Store
