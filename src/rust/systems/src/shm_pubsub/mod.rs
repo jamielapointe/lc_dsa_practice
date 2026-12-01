@@ -71,6 +71,48 @@ impl ShmChannel {
         })
     }
 
+    /// Creates an initialized channel backed by a cache-line-aligned in-memory allocation.
+    ///
+    /// Exercises the identical binary layout, header atomics, and seqlock ring-buffer
+    /// invariants as [`ShmChannel::create`] without invoking POSIX `shm_open`/`mmap`,
+    /// enabling full strict-provenance verification under Miri.
+    ///
+    /// # Errors
+    /// Returns `ShmPubSubError` if `name` or `config` is invalid or allocation fails.
+    pub fn create_in_memory(name: &str, config: ShmPubSubConfig) -> Result<Self, ShmPubSubError> {
+        posix::validate_name(name)?;
+        if !config.is_valid() {
+            return Err(ShmPubSubError::InvalidArgument);
+        }
+
+        let bytes = layout::region_bytes(&config);
+        let region = SharedMemoryRegion::create_in_memory(bytes)?;
+        layout::initialize_layout(region.base(), &config);
+
+        let view = ChannelView {
+            base: region.base(),
+            slot_mask: config.slot_count - 1,
+            slot_size: config.slot_size,
+            slot_stride: layout::slot_stride_for(config.slot_size),
+        };
+
+        Ok(Self {
+            name: name.to_string(),
+            region: Arc::new(region),
+            view,
+        })
+    }
+
+    /// Re-validates and opens an independent handle over this channel's backing region,
+    /// discovering geometry from the shared `ChannelHeader` just like [`ShmChannel::open`].
+    ///
+    /// # Errors
+    /// Returns `ShmPubSubError::LayoutMismatch` if the header magic, version, or geometry is invalid.
+    pub fn reopen_in_memory(&self) -> Result<Self, ShmPubSubError> {
+        posix::prefault_by_reading(self.region.base(), self.region.size());
+        Self::from_existing_region(&self.name, Arc::clone(&self.region))
+    }
+
     /// Opens and maps an existing channel, discovering its geometry from the header.
     ///
     /// # Errors
@@ -85,11 +127,18 @@ impl ShmChannel {
     /// # Errors
     /// Returns `ShmPubSubError` if the name is invalid, the channel is missing,
     /// the segment is corrupt/incompatible, or memory locking fails.
-    #[allow(unsafe_code, clippy::cast_ptr_alignment)]
     pub fn open_with_options(name: &str, memory_lock: bool) -> Result<Self, ShmPubSubError> {
         posix::validate_name(name)?;
         let region = SharedMemoryRegion::open(name, memory_lock)?;
+        Self::from_existing_region(name, Arc::new(region))
+    }
 
+    /// Validates an existing mapped region's header and constructs a `ShmChannel`.
+    #[allow(unsafe_code, clippy::cast_ptr_alignment)]
+    fn from_existing_region(
+        name: &str,
+        region: Arc<SharedMemoryRegion>,
+    ) -> Result<Self, ShmPubSubError> {
         if !layout::layout_is_valid(region.base(), region.size()) {
             return Err(ShmPubSubError::LayoutMismatch);
         }
@@ -112,7 +161,7 @@ impl ShmChannel {
 
         Ok(Self {
             name: name.to_string(),
-            region: Arc::new(region),
+            region,
             view,
         })
     }

@@ -321,6 +321,10 @@ fn helper_child_process_runner() {
 // Tier 1: Functional Correctness
 // ===========================================================================
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier1_create_and_unlink_channel() {
     // requirements: SHMPS-REQ-001, SHMPS-REQ-006
@@ -339,6 +343,10 @@ fn test_tier1_create_and_unlink_channel() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier1_open_existing_channel_geometry() {
     // requirements: SHMPS-REQ-004
@@ -360,6 +368,10 @@ fn test_tier1_open_existing_channel_geometry() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier1_publish_and_receive_canonical() {
     // requirements: SHMPS-REQ-007, SHMPS-REQ-008, SHMPS-REQ-010, SHMPS-REQ-012
@@ -423,6 +435,10 @@ fn test_tier1_publish_and_receive_canonical() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier1_ring_buffer_wraparound_fifo_order() {
     // requirements: SHMPS-REQ-008, SHMPS-REQ-010
@@ -457,6 +473,10 @@ fn test_tier1_ring_buffer_wraparound_fifo_order() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier1_buffer_drainage_after_close() {
     // requirements: SHMPS-REQ-014
@@ -510,6 +530,10 @@ fn test_tier1_buffer_drainage_after_close() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier1_boundary_payload_sizes_zero_and_max() {
     // requirements: SHMPS-REQ-008, SHMPS-REQ-010
@@ -575,6 +599,10 @@ fn test_tier1_boundary_payload_sizes_zero_and_max() {
 // Tier 2: Boundary & Timeouts
 // ===========================================================================
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_invalid_configurations_rejected() {
     // requirements: SHMPS-REQ-001, SHMPS-REQ-004
@@ -641,6 +669,10 @@ fn test_tier2_invalid_configurations_rejected() {
     }
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_boundary_configurations_accepted() {
     // requirements: SHMPS-REQ-001
@@ -666,6 +698,10 @@ fn test_tier2_boundary_configurations_accepted() {
     }
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_channel_name_validation() {
     // requirements: SHMPS-REQ-002, SHMPS-REQ-004, SHMPS-REQ-006
@@ -729,6 +765,10 @@ fn test_tier2_channel_name_validation() {
     );
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_duplicate_create_and_nonexistent_open() {
     // requirements: SHMPS-REQ-003, SHMPS-REQ-004, SHMPS-REQ-006
@@ -767,6 +807,10 @@ fn test_tier2_duplicate_create_and_nonexistent_open() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_reject_incompatible_and_foreign_segments() {
     // requirements: SHMPS-REQ-005
@@ -861,6 +905,10 @@ fn test_tier2_reject_incompatible_and_foreign_segments() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_nonblocking_try_receive_would_block() {
     // requirements: SHMPS-REQ-012
@@ -883,6 +931,10 @@ fn test_tier2_nonblocking_try_receive_would_block() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_buffer_too_small_cursor_retention() {
     // requirements: SHMPS-REQ-012
@@ -921,6 +973,10 @@ fn test_tier2_buffer_too_small_cursor_retention() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_receive_for_timeout_deadline() {
     // requirements: SHMPS-REQ-013
@@ -963,6 +1019,10 @@ fn test_tier2_receive_for_timeout_deadline() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_close_wakes_waiting_subscribers() {
     // requirements: SHMPS-REQ-013, SHMPS-REQ-014
@@ -1019,6 +1079,10 @@ fn test_tier2_close_wakes_waiting_subscribers() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_double_unlink_behavior() {
     // requirements: SHMPS-REQ-006, SHMPS-REQ-019
@@ -1064,6 +1128,10 @@ fn test_tier2_double_unlink_behavior() {
     drop(channel);
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier2_memory_lock_failure_handling() {
     // requirements: SHMPS-REQ-024
@@ -1105,6 +1173,10 @@ fn test_tier2_memory_lock_failure_handling() {
 // Tier 3: Invariants & Ownership
 // ===========================================================================
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_seqlock_detection_torn_reads() {
     // requirements: SHMPS-REQ-015, SHMPS-REQ-026
@@ -1186,6 +1258,10 @@ fn test_tier3_seqlock_detection_torn_reads() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_missed_slot_detection_overrun() {
     // requirements: SHMPS-REQ-011
@@ -1218,6 +1294,10 @@ fn test_tier3_missed_slot_detection_overrun() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_jump_to_head_latest_mode() {
     // requirements: SHMPS-REQ-011, SHMPS-REQ-027
@@ -1263,6 +1343,10 @@ fn test_tier3_jump_to_head_latest_mode() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_in_order_consumption_mode() {
     // requirements: SHMPS-REQ-010, SHMPS-REQ-027
@@ -1296,6 +1380,10 @@ fn test_tier3_in_order_consumption_mode() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_single_publisher_and_role_transfer() {
     // requirements: SHMPS-REQ-007
@@ -1328,6 +1416,10 @@ fn test_tier3_single_publisher_and_role_transfer() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_sequence_monotonicity_and_crash_recovery() {
     // requirements: SHMPS-REQ-007, SHMPS-REQ-020
@@ -1376,6 +1468,10 @@ fn test_tier3_sequence_monotonicity_and_crash_recovery() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_zero_heap_allocation_during_steady_state() {
     // requirements: SHMPS-REQ-018
@@ -1433,6 +1529,10 @@ fn test_tier3_zero_heap_allocation_during_steady_state() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_memory_residency_prefault() {
     // requirements: SHMPS-REQ-023
@@ -1466,6 +1566,10 @@ fn test_tier3_memory_residency_prefault() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier3_handle_lifetime_and_resource_release() {
     // requirements: SHMPS-REQ-019
@@ -1492,6 +1596,10 @@ fn test_tier3_handle_lifetime_and_resource_release() {
 // Tier 4: Multi-Threaded & Multi-Process Stress
 // ===========================================================================
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier4_spms_multithreaded_stress() {
     // requirements: SHMPS-REQ-010, SHMPS-REQ-015, SHMPS-REQ-017, SHMPS-REQ-026
@@ -1601,6 +1709,10 @@ fn test_tier4_spms_multithreaded_stress() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier4_publisher_wait_free_under_slow_subscribers() {
     // requirements: SHMPS-REQ-009, SHMPS-REQ-025
@@ -1658,6 +1770,10 @@ fn test_tier4_publisher_wait_free_under_slow_subscribers() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier4_cross_process_publish_and_receive() {
     // requirements: SHMPS-REQ-010, SHMPS-REQ-016
@@ -1712,6 +1828,10 @@ fn test_tier4_cross_process_publish_and_receive() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier4_cross_process_close_wake() {
     // requirements: SHMPS-REQ-014, SHMPS-REQ-016
@@ -1748,6 +1868,10 @@ fn test_tier4_cross_process_close_wake() {
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "POSIX shm_open/mmap fd is unsupported under Miri; unsafe ring-buffer provenance is verified via heap-aligned backing"
+)]
 #[test]
 fn test_tier4_cross_process_publisher_crash_and_takeover() {
     // requirements: SHMPS-REQ-007, SHMPS-REQ-016, SHMPS-REQ-020
@@ -1841,4 +1965,262 @@ fn test_tier4_cross_process_publisher_crash_and_takeover() {
     drop(subscriber);
     drop(channel);
     assert_eq!(ShmChannel::unlink(shm_name), Ok(()));
+}
+
+// ===========================================================================
+// Tier 5: Miri Strict-Provenance & Symbolic-Alignment Verification
+// ===========================================================================
+
+#[test]
+fn test_miri_in_memory_layout_header_and_corrupt_rejection() {
+    // requirements: SHMPS-REQ-001, SHMPS-REQ-002, SHMPS-REQ-004, SHMPS-REQ-005, SHMPS-REQ-023
+    assert!(platform::page_size() >= 4096);
+    assert!(!layout::layout_is_valid(core::ptr::null_mut(), 0));
+
+    let bad_cfg = ShmPubSubConfig::new(3, 64);
+    assert_eq!(
+        ShmChannel::create_in_memory("/miri_bad_cfg", bad_cfg).err(),
+        Some(ShmPubSubError::InvalidArgument)
+    );
+    assert_eq!(
+        ShmChannel::create_in_memory("missing_slash", ShmPubSubConfig::new(4, 64)).err(),
+        Some(ShmPubSubError::InvalidArgument)
+    );
+
+    let config = ShmPubSubConfig::new(4, 64);
+    let channel = ShmChannel::create_in_memory("/miri_layout_ok", config).expect("create");
+    assert_eq!(channel.name(), "/miri_layout_ok");
+    assert_eq!(channel.config().slot_count, 4);
+    assert_eq!(channel.config().slot_size, 64);
+
+    let reopened = channel.reopen_in_memory().expect("reopen_in_memory");
+    assert_eq!(reopened.config().slot_count, 4);
+    assert_eq!(reopened.config().slot_size, 64);
+    drop(reopened);
+
+    let corrupt_ver = ShmChannel::create_in_memory("/miri_bad_ver", config).expect("create");
+    // SAFETY: `corrupt_ver.view().base` is cache-line-aligned and sized for `ChannelHeader`.
+    unsafe {
+        let header_ptr = corrupt_ver.view().base.cast::<ChannelHeader>();
+        (&raw mut (*header_ptr).layout_version).write(999);
+    }
+    assert_eq!(
+        corrupt_ver.reopen_in_memory().err(),
+        Some(ShmPubSubError::LayoutMismatch)
+    );
+
+    let corrupt_slots = ShmChannel::create_in_memory("/miri_bad_slots", config).expect("create");
+    // SAFETY: `corrupt_slots.view().base` is cache-line-aligned and sized for `ChannelHeader`.
+    unsafe {
+        let header_ptr = corrupt_slots.view().base.cast::<ChannelHeader>();
+        (&raw mut (*header_ptr).slot_count).write(3);
+    }
+    assert_eq!(
+        corrupt_slots.reopen_in_memory().err(),
+        Some(ShmPubSubError::LayoutMismatch)
+    );
+}
+
+#[test]
+fn test_miri_in_memory_publish_receive_wraparound_and_modes() {
+    // requirements: SHMPS-REQ-007, SHMPS-REQ-008, SHMPS-REQ-010, SHMPS-REQ-011, SHMPS-REQ-012, SHMPS-REQ-014, SHMPS-REQ-027
+    let config = ShmPubSubConfig::new(4, 64);
+    let channel = ShmChannel::create_in_memory("/miri_ring_ops", config).expect("create");
+    let reopened = channel.reopen_in_memory().expect("reopen");
+
+    let mut sub_inorder =
+        ShmSubscriber::attach(&reopened, ShmReadMode::InOrder).expect("attach inorder");
+    let mut sub_latest =
+        ShmSubscriber::attach(&reopened, ShmReadMode::Latest).expect("attach latest");
+
+    {
+        let mut pub1 = ShmPublisher::attach(&channel).expect("pub1 attach");
+        assert_eq!(
+            ShmPublisher::attach(&reopened).unwrap_err(),
+            ShmPubSubError::PublisherExists
+        );
+        assert_eq!(
+            pub1.publish(&[0xee; 65]),
+            Err(ShmPubSubError::PayloadTooLarge)
+        );
+
+        // Odd and boundary sizes exercise both full 64-bit word and tail-byte atomic copies.
+        for (idx, len) in [0usize, 1, 7, 8, 15, 31, 64].into_iter().enumerate() {
+            let expected_seq = (idx as u64) + 1;
+            let payload = make_payload(expected_seq, len);
+            assert_eq!(pub1.publish(&payload), Ok(expected_seq));
+
+            if len > 16 {
+                let mut tiny = [0u8; 8];
+                assert_eq!(
+                    sub_inorder.try_receive(&mut tiny),
+                    Err(ShmPubSubError::BufferTooSmall)
+                );
+            }
+
+            let mut rx = [0u8; 64];
+            let sample = sub_inorder.try_receive(&mut rx).expect("inorder receive");
+            assert_eq!(sample.sequence, expected_seq);
+            assert_eq!(sample.size, len);
+            assert_eq!(sample.missed, 0);
+            assert_eq!(&rx[..len], payload.as_slice());
+        }
+    }
+
+    // Role transfer after `pub1` Drop + overrun & Latest mode + post-close drainage.
+    let mut pub2 = ShmPublisher::attach(&channel).expect("pub2 attach after drop");
+    for seq in 8..=14u64 {
+        let payload = make_payload(seq, 24);
+        assert_eq!(pub2.publish(&payload), Ok(seq));
+    }
+
+    let mut rx = [0u8; 64];
+    let latest_sample = sub_latest.try_receive(&mut rx).expect("latest jump");
+    assert_eq!(latest_sample.sequence, 14);
+    assert_eq!(latest_sample.missed, 13);
+
+    let overrun_sample = sub_inorder.try_receive(&mut rx).expect("overrun jump");
+    assert_eq!(overrun_sample.sequence, 14);
+    assert_eq!(overrun_sample.missed, 6);
+
+    assert_eq!(pub2.publish(b"final-before-close"), Ok(15));
+    channel.close();
+    assert_eq!(pub2.publish(b"after-close"), Err(ShmPubSubError::Closed));
+
+    let drained = sub_inorder.try_receive(&mut rx).expect("drain committed");
+    assert_eq!(drained.sequence, 15);
+    assert_eq!(&rx[..drained.size], b"final-before-close");
+    assert_eq!(
+        sub_inorder.try_receive(&mut rx),
+        Err(ShmPubSubError::Closed)
+    );
+    assert_eq!(sub_inorder.receive(&mut rx), Err(ShmPubSubError::Closed));
+}
+
+#[test]
+fn test_miri_in_memory_crash_recovery_and_zero_steady_state_alloc() {
+    // requirements: SHMPS-REQ-018, SHMPS-REQ-020
+    let config = ShmPubSubConfig::new(4, 64);
+    let channel = ShmChannel::create_in_memory("/miri_crash_alloc", config).expect("create");
+
+    {
+        let mut pub1 = ShmPublisher::attach(&channel).expect("pub1");
+        assert_eq!(pub1.publish(b"s1"), Ok(1));
+        assert_eq!(pub1.publish(b"s2"), Ok(2));
+    }
+
+    // Simulate dead publisher leaving uncommitted odd seqlock word (2*3 - 1 = 5) on slot 3.
+    let view = channel.view();
+    view.slot_for(3).header.seq.store(5, Ordering::Release);
+    view.header()
+        .publisher_pid
+        .store(999_999, Ordering::Release);
+
+    let mut publisher = ShmPublisher::attach(&channel).expect("takeover attach");
+    assert!(publisher.next_sequence() >= 3);
+    let mut subscriber = ShmSubscriber::attach(&channel, ShmReadMode::InOrder).expect("sub attach");
+
+    let payload = [0x5au8; 40];
+    let mut rx = [0u8; 64];
+    let first_seq = publisher.publish(&payload).expect("warmup publish");
+    assert_eq!(
+        subscriber
+            .try_receive(&mut rx)
+            .expect("warmup recv")
+            .sequence,
+        first_seq
+    );
+
+    TRACK_THIS_THREAD.with(|t| t.set(true));
+    let before = ALLOC_COUNT_THIS_THREAD.with(Cell::get);
+    for _ in 0..16 {
+        let seq = publisher.publish(&payload).expect("steady publish");
+        let sample = subscriber.try_receive(&mut rx).expect("steady receive");
+        assert_eq!(sample.sequence, seq);
+        assert!(!channel.is_closed());
+    }
+    channel.close();
+    assert!(channel.is_closed());
+    let after = ALLOC_COUNT_THIS_THREAD.with(Cell::get);
+    TRACK_THIS_THREAD.with(|t| t.set(false));
+
+    assert_eq!(after, before, "steady-state operations must not allocate");
+}
+
+#[test]
+fn test_miri_in_memory_spms_concurrent_seqlock_provenance() {
+    // requirements: SHMPS-REQ-009, SHMPS-REQ-013, SHMPS-REQ-015, SHMPS-REQ-017, SHMPS-REQ-026
+    #[cfg(miri)]
+    const SAMPLE_COUNT: u64 = 48;
+    #[cfg(not(miri))]
+    const SAMPLE_COUNT: u64 = 512;
+
+    let config = ShmPubSubConfig::new(2, 64);
+    let channel = ShmChannel::create_in_memory("/miri_spms_churn", config).expect("create");
+    let start_flag = Arc::new(AtomicBool::new(false));
+    let ready_readers = Arc::new(AtomicUsize::new(0));
+    let mut readers = Vec::with_capacity(2);
+
+    for (idx, mode) in [ShmReadMode::InOrder, ShmReadMode::Latest]
+        .into_iter()
+        .enumerate()
+    {
+        let ch = channel.reopen_in_memory().expect("reopen reader");
+        let start = Arc::clone(&start_flag);
+        let ready = Arc::clone(&ready_readers);
+        readers.push(thread::spawn(move || {
+            let mut sub = ShmSubscriber::attach(&ch, mode).expect("attach");
+            ready.fetch_add(1, Ordering::SeqCst);
+            while !start.load(Ordering::Acquire) {
+                thread::yield_now();
+            }
+            let mut buf = [0u8; 64];
+            let mut prev_seq = 0u64;
+            let mut count = 0u64;
+            loop {
+                let res = if idx == 0 {
+                    sub.receive_for(&mut buf, Duration::from_millis(10))
+                } else {
+                    sub.try_receive(&mut buf)
+                };
+                match res {
+                    Ok(sample) => {
+                        assert_eq!(sample.size, 64);
+                        assert!(payload_is_consistent(&buf[..sample.size]));
+                        assert!(sample.sequence > prev_seq);
+                        prev_seq = sample.sequence;
+                        count += 1;
+                    }
+                    Err(ShmPubSubError::WouldBlock | ShmPubSubError::TimedOut) => {
+                        if ch.is_closed() {
+                            break;
+                        }
+                        thread::yield_now();
+                    }
+                    Err(ShmPubSubError::Closed) => break,
+                    Err(err) => panic!("unexpected subscriber error: {err:?}"),
+                }
+            }
+            count
+        }));
+    }
+
+    while ready_readers.load(Ordering::SeqCst) < 2 {
+        thread::yield_now();
+    }
+
+    let mut publisher = ShmPublisher::attach(&channel).expect("pub attach");
+    start_flag.store(true, Ordering::Release);
+    for seq in 1..=SAMPLE_COUNT {
+        let payload = make_payload(seq, 64);
+        assert_eq!(publisher.publish(&payload), Ok(seq));
+        if seq % 4 == 0 {
+            thread::yield_now();
+        }
+    }
+
+    channel.close();
+    for reader in readers {
+        let _ = reader.join().expect("reader join");
+    }
 }

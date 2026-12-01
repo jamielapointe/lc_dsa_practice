@@ -258,6 +258,9 @@ fn test_fifo_mpmc_stress() {
     const QUEUE_CAPACITY: usize = 16;
     const NUM_PRODUCERS: usize = 4;
     const NUM_CONSUMERS: usize = 4;
+    #[cfg(miri)]
+    const ITEMS_PER_PRODUCER: usize = 32;
+    #[cfg(not(miri))]
     const ITEMS_PER_PRODUCER: usize = 2500;
 
     let fifo = Arc::new(BoundedFifo::<usize, QUEUE_CAPACITY>::new());
@@ -325,8 +328,17 @@ fn test_adversarial_mpmc_contention_capacity_one() {
     // requirements: FIFO-REQ-001, FIFO-REQ-002
     // Capacity 1 is the worst-case boundary: every push/pop alternates buffer full/empty state.
     const QUEUE_CAPACITY: usize = 1;
+    #[cfg(miri)]
+    const NUM_PRODUCERS: usize = 4;
+    #[cfg(not(miri))]
     const NUM_PRODUCERS: usize = 8;
+    #[cfg(miri)]
+    const NUM_CONSUMERS: usize = 4;
+    #[cfg(not(miri))]
     const NUM_CONSUMERS: usize = 8;
+    #[cfg(miri)]
+    const ITEMS_PER_PRODUCER: usize = 24;
+    #[cfg(not(miri))]
     const ITEMS_PER_PRODUCER: usize = 2500;
     const TOTAL_ITEMS: usize = NUM_PRODUCERS * ITEMS_PER_PRODUCER;
 
@@ -385,11 +397,19 @@ fn test_adversarial_mpmc_contention_capacity_one() {
 #[test]
 fn test_adversarial_heavy_mpmc_contention_and_exact_delivery() {
     // requirements: FIFO-REQ-002
-    // Prime-number capacity 7 with 16 producers and 16 consumers transmitting 32,000 items.
-    // Verifies that every single item from 0 to 31,999 is received exactly once.
+    // Prime-number capacity 7 with MPMC producers/consumers verifying exact-once delivery.
     const QUEUE_CAPACITY: usize = 7;
+    #[cfg(miri)]
+    const NUM_PRODUCERS: usize = 4;
+    #[cfg(not(miri))]
     const NUM_PRODUCERS: usize = 16;
+    #[cfg(miri)]
+    const NUM_CONSUMERS: usize = 4;
+    #[cfg(not(miri))]
     const NUM_CONSUMERS: usize = 16;
+    #[cfg(miri)]
+    const ITEMS_PER_PRODUCER: usize = 32;
+    #[cfg(not(miri))]
     const ITEMS_PER_PRODUCER: usize = 2000;
     const TOTAL_ITEMS: usize = NUM_PRODUCERS * ITEMS_PER_PRODUCER;
 
@@ -470,6 +490,15 @@ fn test_adversarial_rejection_contract_zero_leaks() {
     // requirements: FIFO-REQ-004, FIFO-REQ-006
     // Stress test rejection contracts under repeated capacity saturation and shutdown,
     // ensuring zero leaks and exact single-drop destruction of heap-allocated elements.
+    #[cfg(miri)]
+    const TRY_BATCH: usize = 32;
+    #[cfg(not(miri))]
+    const TRY_BATCH: usize = 1000;
+    #[cfg(miri)]
+    const TIMED_BATCH: usize = 16;
+    #[cfg(not(miri))]
+    const TIMED_BATCH: usize = 500;
+
     let drop_counter = Arc::new(AtomicUsize::new(0));
 
     {
@@ -486,8 +515,8 @@ fn test_adversarial_rejection_contract_zero_leaks() {
         );
         assert!(fifo.is_full());
 
-        // 1. Try push 1,000 times into full queue.
-        for id in 2..1002 {
+        let phase1_end = 2 + TRY_BATCH;
+        for id in 2..phase1_end {
             let detector = DropDetector::new(id, Arc::clone(&drop_counter));
             let err = fifo.try_push(detector).unwrap_err();
             if id % 2 == 0 {
@@ -500,11 +529,10 @@ fn test_adversarial_rejection_contract_zero_leaks() {
                 drop(err);
             }
         }
-        // At this point, 1,000 rejected items must have dropped. Pre-filled 2 still in queue.
-        assert_eq!(drop_counter.load(Ordering::SeqCst), 1000);
+        assert_eq!(drop_counter.load(Ordering::SeqCst), TRY_BATCH);
 
-        // 2. Timed push 500 times into full queue with small timeout.
-        for id in 1002..1502 {
+        let phase2_end = phase1_end + TIMED_BATCH;
+        for id in phase1_end..phase2_end {
             let detector = DropDetector::new(id, Arc::clone(&drop_counter));
             let err = fifo
                 .push_timeout(detector, Duration::from_micros(10))
@@ -517,33 +545,44 @@ fn test_adversarial_rejection_contract_zero_leaks() {
                 drop(err);
             }
         }
-        assert_eq!(drop_counter.load(Ordering::SeqCst), 1500);
+        assert_eq!(drop_counter.load(Ordering::SeqCst), TRY_BATCH + TIMED_BATCH);
 
-        // 3. Close the queue and attempt pushes on closed queue.
+        // Close the queue and attempt pushes on closed queue.
         fifo.close();
         assert!(fifo.is_closed());
 
-        for id in 1502..2002 {
+        let phase3_end = phase2_end + TIMED_BATCH;
+        for id in phase2_end..phase3_end {
             let detector = DropDetector::new(id, Arc::clone(&drop_counter));
             let err = fifo.try_push(detector).unwrap_err();
             assert_eq!(err.into_inner().id, id);
         }
-        assert_eq!(drop_counter.load(Ordering::SeqCst), 2000);
+        assert_eq!(
+            drop_counter.load(Ordering::SeqCst),
+            TRY_BATCH + (2 * TIMED_BATCH)
+        );
 
-        for id in 2002..2502 {
+        let phase4_end = phase3_end + TIMED_BATCH;
+        for id in phase3_end..phase4_end {
             let detector = DropDetector::new(id, Arc::clone(&drop_counter));
             let err = fifo
                 .push_timeout(detector, Duration::from_micros(10))
                 .unwrap_err();
             assert_eq!(err.into_inner().id, id);
         }
-        assert_eq!(drop_counter.load(Ordering::SeqCst), 2500);
+        assert_eq!(
+            drop_counter.load(Ordering::SeqCst),
+            TRY_BATCH + (3 * TIMED_BATCH)
+        );
 
         // Pre-filled 2 elements still inside fifo.
         assert_eq!(fifo.len(), 2);
     } // FIFO dropped here! The 2 pre-filled items must drop cleanly.
 
-    assert_eq!(drop_counter.load(Ordering::SeqCst), 2502);
+    assert_eq!(
+        drop_counter.load(Ordering::SeqCst),
+        TRY_BATCH + (3 * TIMED_BATCH) + 2
+    );
 }
 
 #[test]
@@ -551,8 +590,18 @@ fn test_adversarial_concurrent_close_unblocking() {
     // requirements: FIFO-REQ-005
     // Concurrently unblocks blocked producers on full queue and blocked consumers on empty queue,
     // with multiple threads simultaneously calling close().
+    #[cfg(miri)]
+    const NUM_PRODUCERS: usize = 4;
+    #[cfg(not(miri))]
     const NUM_PRODUCERS: usize = 12;
+    #[cfg(miri)]
+    const NUM_CONSUMERS: usize = 4;
+    #[cfg(not(miri))]
     const NUM_CONSUMERS: usize = 12;
+    #[cfg(miri)]
+    const CLOSE_DEADLINE: Duration = Duration::from_secs(5);
+    #[cfg(not(miri))]
+    const CLOSE_DEADLINE: Duration = Duration::from_millis(500);
 
     let fifo = Arc::new(BoundedFifo::<usize, 2>::new());
 
@@ -629,7 +678,7 @@ fn test_adversarial_concurrent_close_unblocking() {
     }
 
     assert!(
-        start_close.elapsed() < Duration::from_millis(500),
+        start_close.elapsed() < CLOSE_DEADLINE,
         "close unblocking took too long"
     );
 }
@@ -681,6 +730,15 @@ fn test_adversarial_post_close_drain_behavior() {
 #[test]
 fn test_adversarial_timeout_edge_cases() {
     // requirements: FIFO-REQ-003
+    #[cfg(miri)]
+    const ZERO_TIMEOUT_BUDGET: Duration = Duration::from_secs(2);
+    #[cfg(not(miri))]
+    const ZERO_TIMEOUT_BUDGET: Duration = Duration::from_millis(50);
+    #[cfg(miri)]
+    const WAKE_BUDGET: Duration = Duration::from_secs(5);
+    #[cfg(not(miri))]
+    const WAKE_BUDGET: Duration = Duration::from_millis(500);
+
     let fifo = Arc::new(BoundedFifo::<i32, 1>::new());
 
     // Duration::ZERO timeout on empty queue pop
@@ -689,7 +747,7 @@ fn test_adversarial_timeout_edge_cases() {
         fifo.pop_timeout(Duration::ZERO),
         Err(PopTimeoutError::Timeout)
     );
-    assert!(start.elapsed() < Duration::from_millis(50));
+    assert!(start.elapsed() < ZERO_TIMEOUT_BUDGET);
 
     // Duration::ZERO timeout on non-full queue push
     assert_eq!(fifo.push_timeout(10, Duration::ZERO), Ok(()));
@@ -699,7 +757,7 @@ fn test_adversarial_timeout_edge_cases() {
     let err = fifo.push_timeout(20, Duration::ZERO).unwrap_err();
     assert_eq!(err, PushTimeoutError::Timeout(20));
     assert_eq!(err.into_inner(), 20);
-    assert!(start.elapsed() < Duration::from_millis(50));
+    assert!(start.elapsed() < ZERO_TIMEOUT_BUDGET);
 
     // Duration::ZERO timeout on non-empty queue pop
     assert_eq!(fifo.pop_timeout(Duration::ZERO), Ok(10));
@@ -718,7 +776,7 @@ fn test_adversarial_timeout_edge_cases() {
     let (val, elapsed) = handle.join().unwrap();
     assert_eq!(val, Ok(42));
     assert!(
-        elapsed < Duration::from_millis(500),
+        elapsed < WAKE_BUDGET,
         "pop_timeout waited too long: {elapsed:?}"
     );
 }
