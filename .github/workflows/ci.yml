@@ -240,7 +240,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/crubit
-          key: crubit-${{ runner.os }}-b7805b5d09574033ec3144d59715a539a4f652b0-${{ hashFiles('scripts/crubit/bootstrap_crubit.py', 'pixi.toml', 'pyproject.toml') }}
+          key: crubit-${{ runner.os }}-${{ runner.arch }}-b7805b5d09574033ec3144d59715a539a4f652b0-${{ hashFiles('scripts/crubit/bootstrap_crubit.py', 'pixi.toml', 'pixi.lock', 'pyproject.toml') }}
 
       - name: Bootstrap Crubit toolchain
         run: pixi run crubit-bootstrap

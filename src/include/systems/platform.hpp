@@ -126,8 +126,9 @@ inline constexpr bool kHasPhysicalShmCtl = kIsQnx;
 inline constexpr size_t kMaxShmNameLength = 30uz;
 
 /// @brief Cache-line size used to separate data written by different cores or
-/// processes (false-sharing avoidance) in shared layouts. Apple Silicon uses a
-/// 128-byte coherence granule (`hw.cachelinesize`).
+/// processes (false-sharing avoidance) in shared layouts. AArch64 targets
+/// (Linux `aarch64` and macOS Apple Silicon `arm64`) standardize on 128 bytes;
+/// `x86_64` and RISC-V RVA23 (`Zic64b`) use 64 bytes.
 #if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
 inline constexpr size_t kCacheLineSize = 128uz;
 #elif defined(__cpp_lib_hardware_interference_size)

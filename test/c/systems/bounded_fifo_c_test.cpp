@@ -58,9 +58,16 @@ TEST(PlatformCTest, HostDetectionMatchesCompileTimeConstants) {
   EXPECT_EQ(arch, SYSTEMS_ARCH_AARCH64);
   EXPECT_TRUE(systems_is_aarch64);
   EXPECT_FALSE(systems_is_x86_64);
+  EXPECT_FALSE(systems_is_riscv64);
 #elif defined(__x86_64__) || defined(_M_X64)
   EXPECT_EQ(arch, SYSTEMS_ARCH_X86_64);
   EXPECT_TRUE(systems_is_x86_64);
+  EXPECT_FALSE(systems_is_aarch64);
+  EXPECT_FALSE(systems_is_riscv64);
+#elif defined(__riscv) && defined(__riscv_xlen) && (__riscv_xlen == 64)
+  EXPECT_EQ(arch, SYSTEMS_ARCH_RISCV64);
+  EXPECT_TRUE(systems_is_riscv64);
+  EXPECT_FALSE(systems_is_x86_64);
   EXPECT_FALSE(systems_is_aarch64);
 #endif
 }
@@ -71,7 +78,7 @@ TEST(PlatformCTest, CacheLineAndShmNameConstantsAreValid) {
   EXPECT_EQ(SYSTEMS_MAX_SHM_NAME_LENGTH, 30U);
   EXPECT_EQ(systems_max_shm_name_length, 30U);
 
-#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
   EXPECT_EQ(SYSTEMS_CACHE_LINE_SIZE, 128U);
 #else
   EXPECT_EQ(SYSTEMS_CACHE_LINE_SIZE, 64U);

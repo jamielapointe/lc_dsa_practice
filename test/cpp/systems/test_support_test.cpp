@@ -51,8 +51,10 @@ void escape(const void* ptr) {
 TEST(PlatformTest, CapabilityFlagsAreConsistent) {
   static_assert(systems::platform::kIsSupportedTarget,
                 "must be built on a supported OS and CPU architecture");
-  static_assert(systems::platform::kIsX86_64 != systems::platform::kIsAarch64,
-                "supported targets are either x86_64 or aarch64");
+  static_assert((static_cast<int>(systems::platform::kIsX86_64) +
+                 static_cast<int>(systems::platform::kIsAarch64) +
+                 static_cast<int>(systems::platform::kIsRiscv64)) == 1,
+                "supported targets are x86_64, aarch64, or riscv64");
   static_assert(!systems::platform::kHasRobustMutex ||
                     systems::platform::kIsProductionTarget,
                 "robust mutexes are only expected on Linux / QNX");
@@ -61,7 +63,11 @@ TEST(PlatformTest, CapabilityFlagsAreConsistent) {
   if constexpr (systems::platform::kIsMacos) {
     EXPECT_FALSE(systems::platform::kHasRobustMutex);
     EXPECT_TRUE(systems::platform::kIsAarch64);
+  }
+  if constexpr (systems::platform::kIsAarch64) {
     EXPECT_EQ(systems::platform::kCacheLineSize, 128uz);
+  } else {
+    EXPECT_EQ(systems::platform::kCacheLineSize, 64uz);
   }
   EXPECT_TRUE(systems::platform::kHasPosixSharedMemory);
   EXPECT_TRUE(systems::platform::kIsSupportedTarget);

@@ -96,6 +96,7 @@ Both free and **LeetCode Premium** (`is_paid_only: true`) problems are supported
 If `get_problem` fails with `PremiumProblemError` (missing or expired `LEETCODE_SESSION`, or an inactive Premium subscription):
 
 1. **Never** ask the user to paste cookies into chat.
+
 2. Prompt the user to copy `LEETCODE_SESSION` (and optionally `csrftoken`) from their authenticated browser DevTools (`Application -> Cookies ->
    https://leetcode.com`) and run this silent (`read -rs`) command in their own terminal to save them to `~/.env` with `0600` permissions:
 

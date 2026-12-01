@@ -61,20 +61,20 @@ repos:
         types_or: [c++, c]
 
   # ---------------------------------------------------------------------------
-  # 4. Markdown Formatting & Linting (rumdl v0.3.4)
+  # 4. Markdown Formatting & Linting (rumdl v0.3.10)
   # ---------------------------------------------------------------------------
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: df5a947a3af0dba56640e644c6b9316184749168 # frozen: v0.3.4
+    rev: bbae6c7d03f733058116f922c835a7fd500ce30a # frozen: v0.3.10
     hooks:
-      - id: rumdl
+      - id: rumdl-check
         args: [--fix]
       - id: rumdl-fmt
 
   # ---------------------------------------------------------------------------
-  # 5. Renovate Config Validation (renovatebot 44.239.1)
+  # 5. Renovate Config Validation (renovatebot 45.9.1)
   # ---------------------------------------------------------------------------
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 6f9f6fb27042eeb2c12163c94cf22289e9710eda # frozen: 44.239.1
+    rev: aa52b07f1413b0cc249f40350d8d2dacf602f35c # frozen: 45.9.1
     hooks:
       - id: renovate-config-validator
         files: '^renovate\.jsonc?$'
@@ -143,8 +143,8 @@ repos:
         pass_filenames: false
 
       - id: cargo-fmt
-        name: cargo fmt (pixi)
-        entry: pixi run cargo fmt --all
+        name: cargo fmt & interop rustfmt (pixi)
+        entry: pixi run format-rust
         language: system
         files: '(^rustfmt\.toml$|\.rs$)'
         pass_filenames: false

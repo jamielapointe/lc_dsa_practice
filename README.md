@@ -140,7 +140,7 @@ pixi run pre-commit           # prek over the whole tree
 │   ├── rules/                                      # scoped Antigravity rules (.agents/rules/*.md)
 │   ├── plugins/{leetcode,nebius,systems}/          # track & interview-prep plugins and skills
 │   └── skills/{optimization-loop,rust-systems-tdd-coach}/ # workspace skills & references
-└── .github/workflows/             # ci, pixi-update, scorecard
+└── .github/workflows/             # ci, scorecard
 ```
 
 ## Adding a LeetCode problem

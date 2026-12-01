@@ -856,6 +856,27 @@ def _patch_crubit_cmake_inputs(src_dir: Path) -> None:
             gen_bindings_h.write_text(updated, encoding="utf-8")
 
 
+def _query_clang_version_line(clangxx: Path) -> str:
+    """Returns the first line of ``clang++ --version`` output.
+
+    Args:
+        clangxx: Path to the ``clang++`` compiler executable.
+
+    Returns:
+        Stripped first line of ``clang++ --version``.
+
+    Raises:
+        BootstrapError: If ``clang++ --version`` fails or emits empty output.
+    """
+    proc = _run([str(clangxx), "--version"], capture_output=True)
+    for line in proc.stdout.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    message = f"Empty --version output from compiler: {clangxx}"
+    raise BootstrapError(message)
+
+
 def ensure_rs_bindings_from_cc(
     layout: CrubitLayout, triple: str, *, jobs: int | None = None
 ) -> None:
@@ -871,7 +892,10 @@ def ensure_rs_bindings_from_cc(
     """
     stamp_path = layout.stamps_dir / "rs_bindings_from_cc.stamp"
     installed_bin = layout.install_bin_dir / "rs_bindings_from_cc"
+    clang, clangxx = _resolve_conda_clang()
+    clang_version = _query_clang_version_line(clangxx)
     expected_stamp: dict[str, object] = {
+        "clang_version": clang_version,
         "commit": CRUBIT_COMMIT,
         "rust_version": RUST_VERSION,
         "triple": triple,
@@ -880,7 +904,6 @@ def ensure_rs_bindings_from_cc(
     if read_stamp(stamp_path) == expected_stamp and installed_bin.is_file():
         return
 
-    clang, clangxx = _resolve_conda_clang()
     _patch_crubit_cmake_inputs(layout.src_dir)
     cargo_bin = layout.sysroot_dir / "bin" / "cargo"
     rustc_bin = layout.sysroot_dir / "bin" / "rustc"
@@ -1018,6 +1041,39 @@ def write_metadata_files(layout: CrubitLayout, triple: str) -> dict[str, str]:
     return metadata
 
 
+def _rs_cc_stamp_valid(
+    layout: CrubitLayout,
+    rs_cc_stamp: dict[str, object] | None,
+    triple: str,
+) -> bool:
+    """Checks whether ``rs_bindings_from_cc.stamp`` matches pins and active Clang.
+
+    Args:
+        layout: Crubit directory layout.
+        rs_cc_stamp: Parsed ``rs_bindings_from_cc.stamp`` payload, if present.
+        triple: Expected host target triple.
+
+    Returns:
+        ``True`` when the stamp matches pinned versions and active ``clang++``.
+    """
+    if rs_cc_stamp is None:
+        return False
+    base_stamp: dict[str, object] = {
+        "commit": CRUBIT_COMMIT,
+        "rust_version": RUST_VERSION,
+        "triple": triple,
+        "schema": TOOL_SCHEMA_VERSION,
+    }
+    if "clang_version" not in rs_cc_stamp:
+        return not layout.rs_bindings_build_dir.exists() and rs_cc_stamp == base_stamp
+    try:
+        _, clangxx = _resolve_conda_clang()
+        clang_version = _query_clang_version_line(clangxx)
+    except BootstrapError:
+        return False
+    return rs_cc_stamp == {**base_stamp, "clang_version": clang_version}
+
+
 def check_bootstrap(layout: CrubitLayout, triple: str) -> bool:
     """Validates that all bootstrap artifacts and stamps exist and match pins.
 
@@ -1060,13 +1116,7 @@ def check_bootstrap(layout: CrubitLayout, triple: str) -> bool:
         },
         (layout.install_bin_dir / "cargo-cpp_api_from_rust").is_file(),
         (layout.install_bin_dir / "cc_bindings_from_rs").is_file(),
-        rs_cc_stamp
-        == {
-            "commit": CRUBIT_COMMIT,
-            "rust_version": RUST_VERSION,
-            "triple": triple,
-            "schema": TOOL_SCHEMA_VERSION,
-        },
+        _rs_cc_stamp_valid(layout, rs_cc_stamp, triple),
         (layout.install_bin_dir / "rs_bindings_from_cc").is_file(),
         metadata_stamp
         == {"metadata": expected_metadata, "schema": TOOL_SCHEMA_VERSION},

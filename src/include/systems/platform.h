@@ -35,7 +35,8 @@ typedef enum systems_os_family : uint8_t {
 typedef enum systems_arch_family : uint8_t {
   SYSTEMS_ARCH_X86_64 = 0,
   SYSTEMS_ARCH_AARCH64 = 1,
-  SYSTEMS_ARCH_OTHER = 2,
+  SYSTEMS_ARCH_RISCV64 = 2,
+  SYSTEMS_ARCH_OTHER = 3,
 } systems_arch_family;
 
 static_assert(sizeof(enum systems_os_family) == 1U,
@@ -59,6 +60,8 @@ static_assert(sizeof(enum systems_arch_family) == 1U,
 #define SYSTEMS_ARCH_CURRENT SYSTEMS_ARCH_X86_64
 #elif defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
 #define SYSTEMS_ARCH_CURRENT SYSTEMS_ARCH_AARCH64
+#elif defined(__riscv) && defined(__riscv_xlen) && (__riscv_xlen == 64)
+#define SYSTEMS_ARCH_CURRENT SYSTEMS_ARCH_RISCV64
 #else
 #define SYSTEMS_ARCH_CURRENT SYSTEMS_ARCH_OTHER
 #endif
@@ -108,8 +111,15 @@ static_assert(sizeof(enum systems_arch_family) == 1U,
 #define SYSTEMS_IS_AARCH64 0
 #endif
 
-#define SYSTEMS_IS_SUPPORTED_TARGET                                   \
-  ((SYSTEMS_IS_LINUX && (SYSTEMS_IS_X86_64 || SYSTEMS_IS_AARCH64)) || \
+#if defined(__riscv) && defined(__riscv_xlen) && (__riscv_xlen == 64)
+#define SYSTEMS_IS_RISCV64 1
+#else
+#define SYSTEMS_IS_RISCV64 0
+#endif
+
+#define SYSTEMS_IS_SUPPORTED_TARGET                                     \
+  ((SYSTEMS_IS_LINUX &&                                                 \
+    (SYSTEMS_IS_X86_64 || SYSTEMS_IS_AARCH64 || SYSTEMS_IS_RISCV64)) || \
    (SYSTEMS_IS_MACOS && SYSTEMS_IS_AARCH64))
 
 #define SYSTEMS_HAS_POSIX_SHM \
@@ -127,7 +137,7 @@ static_assert(sizeof(enum systems_arch_family) == 1U,
 
 #define SYSTEMS_MAX_SHM_NAME_LENGTH 30U
 
-#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+#if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
 #define SYSTEMS_CACHE_LINE_SIZE 128U
 #else
 #define SYSTEMS_CACHE_LINE_SIZE 64U
@@ -147,6 +157,7 @@ static constexpr bool systems_is_production_target =
     (SYSTEMS_IS_PRODUCTION_TARGET != 0);
 static constexpr bool systems_is_x86_64 = (SYSTEMS_IS_X86_64 != 0);
 static constexpr bool systems_is_aarch64 = (SYSTEMS_IS_AARCH64 != 0);
+static constexpr bool systems_is_riscv64 = (SYSTEMS_IS_RISCV64 != 0);
 static constexpr bool systems_is_supported_target =
     (SYSTEMS_IS_SUPPORTED_TARGET != 0);
 static constexpr bool systems_has_posix_shm = (SYSTEMS_HAS_POSIX_SHM != 0);

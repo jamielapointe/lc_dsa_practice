@@ -386,16 +386,16 @@ The liveness check trusts the pid alone, which has two limits that behave differ
 ## 16. Platform differences (Linux, macOS Apple Silicon, QNX notes)
 
 The portable layer (`shm_pubsub.cpp`) is unchanged across targets; only the OS adapter (`shm_pubsub_posix.cpp`) and `systems/platform.hpp` differ. Supported
-targets enforced by CMake and preprocessor guards are Linux (`x86_64`, `aarch64`) and macOS (`arm64`).
+targets enforced by CMake and preprocessor guards are Linux (`x86_64`, `aarch64`, `riscv64`) and macOS (`arm64`).
 
-| Concern | Linux (`x86_64`, `aarch64`) | macOS (`arm64` Apple Silicon) | QNX Neutrino (port notes, not built) |
+| Concern | Linux (`x86_64`, `aarch64`, `riscv64`) | macOS (`arm64` Apple Silicon) | QNX Neutrino (port notes, not built) |
 | --- | --- | --- | --- |
 | Allocation | `ftruncate`; tmpfs pages allocated lazily on first touch | `ftruncate`; XNU rounds segment size up to the 16 KiB VM page size | `shm_ctl(fd, SHMCTL_ANON \| SHMCTL_PHYS, 0, bytes)` allocates physically contiguous memory immediately, or map a typed-memory pool with `posix_typed_mem_open(..., POSIX_TYPED_MEM_ALLOCATE_CONTIG)` |
 | Pre-fault | `create` writes every page; `open` uses `MAP_POPULATE` + read-touch | `create` writes every page; `open` uses `mlock` + read-touch (no `MAP_POPULATE`) | Not needed for `SHMCTL_PHYS` memory; avoid `MAP_LAZY` |
 | Locking | `mlock` (fatal on failure) | `mlock` (fatal on failure) | No swapping, but keep `mlock` / `procnto -mL` superlocking per the target's safety manual |
 | Privileges | `RLIMIT_MEMLOCK` or `CAP_IPC_LOCK` | `RLIMIT_MEMLOCK` | `PROCMGR_AID_MEM_PHYS` and `PROCMGR_AID_MEM_LOCK` abilities via `procmgr_ability()` |
 | Zombie check | `/proc/<pid>/stat` state `Z` / `X` | `sysctl({CTL_KERN, KERN_PROC, KERN_PROC_PID, pid})` state `SZOMB` | `/proc/<pid>/as` with `devctl(DCMD_PROC_INFO)` |
-| Cache line | 64 B (`kCacheLineSize`) | 128 B (`kCacheLineSize`) | 64 B (`kCacheLineSize`) |
+| Cache line | 64 B (`x86_64`, `riscv64`) / 128 B (`aarch64`) (`kCacheLineSize`) | 128 B (`kCacheLineSize`) | 64 B / 128 B (`aarch64`) (`kCacheLineSize`) |
 | Capability flags | `platform::kHasMapPopulate` | `platform::kIsMacos && platform::kIsAarch64` | `platform::kHasPhysicalShmCtl` |
 
 A QNX port would add `shm_pubsub_qnx.cpp` (or narrow `#if defined(__QNX__)` blocks around QNX-only symbols) and select it through `systems/platform.hpp`.

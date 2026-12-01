@@ -1,20 +1,21 @@
-"""Validation suite for the Nebius workspace plugin (``.agents/plugins/nebius``).
+"""Validation suite for workspace Antigravity plugins (``.agents/plugins/*``).
 
 Verifies repository compliance with Antigravity plugin packaging, skill frontmatter,
-study-corpus hygiene, and ``nebius_prep`` package API invariants:
-- ``.agents/plugins/nebius/plugin.json`` exists, parses as UTF-8 JSON without BOM,
-  and uses only valid Antigravity top-level keys (``name == "nebius"``,
-  ``logo == "assets/logo.svg"``, ``1 <= len(suggestedPrompts) <= 3``).
-- ``assets/logo.svg`` and ``README.md`` exist and are non-empty.
-- ``skills/nebius-coding-proctor/SKILL.md`` and ``skills/nebius-practice/SKILL.md``
-  contain valid YAML frontmatter (``name``, ``description``) and non-empty bodies.
-- ``skills/nebius-practice/references/*.md`` contains at least 2 Markdown files,
-  each strictly under 1,000,000 bytes and free of ``data:image/`` base64 blobs.
-- ``nebius_prep`` imports cleanly and exposes catalog, corpus, lab, and kata APIs.
+MCP configuration, study-corpus hygiene, and ``nebius_prep`` catalog parity:
+- Every ``.agents/plugins/{leetcode,nebius,systems}/plugin.json`` exists, parses as
+  UTF-8 JSON without BOM, and uses only valid Antigravity top-level keys
+  (``name``, ``logo == "assets/logo.svg"``, ``1 <= len(suggestedPrompts) <= 3``).
+- ``assets/logo.svg``, ``README.md``, optional ``mcp_config.json``, and every bundled
+  ``skills/*/SKILL.md`` satisfy structure and YAML frontmatter contracts.
+- ``nebius-practice/references/*.md`` contains at least 2 Markdown files, each
+  strictly under 1,000,000 bytes and free of ``data:image/`` base64 blobs.
+- ``nebius_prep.catalog`` stays in exact 1:1 parity (all 64 problems and all 10
+  ``R2-P1..R2-P10`` mock pairs) with ``references/nebius-problem-bank.md``.
 """
 
 import importlib
 import json
+import re
 from pathlib import Path
 from typing import cast
 
@@ -22,6 +23,8 @@ import pytest
 import yaml
 
 from nebius_prep.catalog import (
+    CURATED_MOCK_PAIRS,
+    NEBIUS_PROBLEM_CATALOG,
     language_support_note,
     list_problems,
     recommend_problems,
@@ -30,12 +33,13 @@ from nebius_prep.katas import generate_kata
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-NEBIUS_PLUGIN_DIR = REPO_ROOT / ".agents" / "plugins" / "nebius"
-PLUGIN_JSON_PATH = NEBIUS_PLUGIN_DIR / "plugin.json"
-LOGO_SVG_PATH = NEBIUS_PLUGIN_DIR / "assets" / "logo.svg"
-README_MD_PATH = NEBIUS_PLUGIN_DIR / "README.md"
+PLUGINS_ROOT = REPO_ROOT / ".agents" / "plugins"
+NEBIUS_PLUGIN_DIR = PLUGINS_ROOT / "nebius"
 SKILLS_DIR = NEBIUS_PLUGIN_DIR / "skills"
 PRACTICE_REFERENCES_DIR = SKILLS_DIR / "nebius-practice" / "references"
+PROBLEM_BANK_MD_PATH = (
+    SKILLS_DIR / "nebius-coding-proctor" / "references" / "nebius-problem-bank.md"
+)
 NEBIUS_SRC_DIR = NEBIUS_PLUGIN_DIR / "src" / "nebius_prep"
 
 UTF8_BOM = b"\xef\xbb\xbf"
@@ -55,7 +59,11 @@ VALID_PLUGIN_JSON_KEYS = frozenset({
     "suggestedPrompts",
     "version",
 })
-EXPECTED_SKILLS = ("nebius-coding-proctor", "nebius-practice")
+WORKSPACE_PLUGIN_SPECS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
+    ("leetcode", ("leetcode-setup",), True),
+    ("nebius", ("nebius-coding-proctor", "nebius-practice"), False),
+    ("systems", ("systems-setup",), False),
+)
 EXPECTED_NEBIUS_SUBMODULES = (
     "nebius_prep.catalog",
     "nebius_prep.cli",
@@ -75,6 +83,15 @@ EXPECTED_TOP_LEVEL_CALLABLES = (
     "recommend_problems",
     "scan_corpus",
     "select_mock_pair",
+)
+
+_CATEGORY_HEADING_RE = re.compile(r"^##\s+\d+\.\s+.*\(`([a-z0-9-]+)`\)\s*$")
+_PROBLEM_ROW_RE = re.compile(
+    r"^\|\s*`(\d+)`\s*\|\s*`([a-z0-9-]+)`\s*\|\s*(Easy|Medium|Hard)\s*\|\s*(Free|Premium)\s*\|"
+)
+_MOCK_PAIR_RE = re.compile(
+    r"^\d+\.\s+\*\*`(R2-P\d+)`[^:]*\*\*:\s*`#(\d+)\s+[a-z0-9-]+`[\s\S]*?->\s*`#(\d+)\s+[a-z0-9-]+`",
+    re.MULTILINE,
 )
 
 
@@ -127,11 +144,16 @@ def _split_yaml_frontmatter(text: str) -> tuple[dict[str, object], str]:
     return mapping, body
 
 
-def _validate_plugin_manifest(raw_bytes: bytes) -> dict[str, object]:
+def _validate_plugin_manifest(
+    raw_bytes: bytes,
+    *,
+    expected_name: str = "nebius",
+) -> dict[str, object]:
     """Validates raw bytes of an Antigravity ``plugin.json`` manifest.
 
     Args:
         raw_bytes: Raw file bytes read from ``plugin.json``.
+        expected_name: Expected ``name`` value matching the plugin directory.
 
     Returns:
         Parsed manifest dictionary.
@@ -159,8 +181,8 @@ def _validate_plugin_manifest(raw_bytes: bytes) -> dict[str, object]:
         msg = f"Unsupported Antigravity plugin.json keys: {unknown_keys}"
         raise ValueError(msg)
 
-    if manifest.get("name") != "nebius":
-        msg = f"Expected plugin name 'nebius', got {manifest.get('name')!r}"
+    if manifest.get("name") != expected_name:
+        msg = f"Expected plugin name {expected_name!r}, got {manifest.get('name')!r}"
         raise ValueError(msg)
 
     description = manifest.get("description")
@@ -215,55 +237,115 @@ def _validate_reference_markdown(path: Path) -> None:
         raise ValueError(msg)
 
 
-@pytest.mark.unit
-class TestNebiusPluginBundle:
-    """Verifies live ``.agents/plugins/nebius`` bundle structure and Python APIs."""
+def _parse_problem_bank_markdown(
+    markdown_text: str,
+) -> tuple[dict[int, tuple[str, str, bool, str]], tuple[tuple[str, int, int], ...]]:
+    """Extracts problem table rows and curated mock pairs from ``nebius-problem-bank.md``.
 
-    def test_plugin_json_contract(self) -> None:
-        """Verify plugin.json exists, parses cleanly, and satisfies schema rules."""
-        assert PLUGIN_JSON_PATH.is_file(), f"Missing {PLUGIN_JSON_PATH}"
-        manifest = _validate_plugin_manifest(PLUGIN_JSON_PATH.read_bytes())
-        assert manifest["name"] == "nebius"
+    Args:
+        markdown_text: Raw UTF-8 Markdown content of ``nebius-problem-bank.md``.
+
+    Returns:
+        Tuple of ``(problems_by_id, curated_pairs)`` where ``problems_by_id`` maps
+        ``frontend_id -> (slug, difficulty, is_paid_only, category)``.
+    """
+    current_category: str | None = None
+    problems: dict[int, tuple[str, str, bool, str]] = {}
+    for line in markdown_text.splitlines():
+        if cat_match := _CATEGORY_HEADING_RE.match(line.strip()):
+            current_category = cat_match.group(1)
+            continue
+        if row_match := _PROBLEM_ROW_RE.match(line.strip()):
+            assert current_category is not None, (
+                f"Problem table row appeared before category heading: {line}"
+            )
+            fid = int(row_match.group(1))
+            slug = row_match.group(2)
+            difficulty = row_match.group(3)
+            is_paid = row_match.group(4) == "Premium"
+            assert fid not in problems, f"Duplicate problem ID #{fid} in Markdown"
+            problems[fid] = (slug, difficulty, is_paid, current_category)
+
+    pairs = tuple(
+        (match.group(1), int(match.group(2)), int(match.group(3)))
+        for match in _MOCK_PAIR_RE.finditer(markdown_text)
+    )
+    return problems, pairs
+
+
+def _assert_plugin_skills(
+    plugin_dir: Path,
+    expected_skills: tuple[str, ...],
+) -> None:
+    """Validates skill directory inventory and ``SKILL.md`` YAML frontmatter."""
+    plugin_skills_dir = plugin_dir / "skills"
+    actual_skill_dirs = tuple(
+        sorted(p.name for p in plugin_skills_dir.iterdir() if p.is_dir())
+    )
+    assert actual_skill_dirs == expected_skills
+
+    for skill_name in expected_skills:
+        skill_path = plugin_skills_dir / skill_name / "SKILL.md"
+        assert skill_path.is_file(), f"Missing skill file: {skill_path}"
+        raw_bytes = skill_path.read_bytes()
+        assert not raw_bytes.startswith(UTF8_BOM)
+        frontmatter, body = _split_yaml_frontmatter(raw_bytes.decode("utf-8"))
+        assert frontmatter.get("name") == skill_name
+        description = frontmatter.get("description")
+        assert isinstance(description, str)
+        assert description.strip()
+        assert body.strip()
+
+
+@pytest.mark.unit
+class TestWorkspacePluginBundles:
+    """Verifies packaging contracts across ``.agents/plugins/{leetcode,nebius,systems}``."""
+
+    @pytest.mark.parametrize(
+        ("plugin_name", "expected_skills", "has_mcp_config"),
+        WORKSPACE_PLUGIN_SPECS,
+    )
+    def test_workspace_plugin_manifest_assets_and_skills(
+        self,
+        plugin_name: str,
+        expected_skills: tuple[str, ...],
+        has_mcp_config: bool,
+    ) -> None:
+        """Verify plugin.json, assets/logo.svg, README.md, MCP config, and SKILL.md."""
+        plugin_dir = PLUGINS_ROOT / plugin_name
+        manifest_path = plugin_dir / "plugin.json"
+        logo_path = plugin_dir / "assets" / "logo.svg"
+        readme_path = plugin_dir / "README.md"
+        mcp_path = plugin_dir / "mcp_config.json"
+
+        assert manifest_path.is_file(), f"Missing {manifest_path}"
+        manifest = _validate_plugin_manifest(
+            manifest_path.read_bytes(),
+            expected_name=plugin_name,
+        )
+        assert manifest["name"] == plugin_name
         assert manifest["logo"] == "assets/logo.svg"
 
-    def test_logo_and_readme_exist_and_non_empty(self) -> None:
-        """Verify assets/logo.svg and README.md exist and have non-empty content."""
-        assert LOGO_SVG_PATH.is_file(), f"Missing {LOGO_SVG_PATH}"
-        logo_text = LOGO_SVG_PATH.read_text(encoding="utf-8").strip()
-        assert logo_text, "assets/logo.svg must be non-empty"
-        assert "<svg" in logo_text, "assets/logo.svg must contain an <svg> element"
+        assert logo_path.is_file(), f"Missing {logo_path}"
+        logo_text = logo_path.read_text(encoding="utf-8").strip()
+        assert logo_text
+        assert "<svg" in logo_text
 
-        assert README_MD_PATH.is_file(), f"Missing {README_MD_PATH}"
-        readme_text = README_MD_PATH.read_text(encoding="utf-8").strip()
-        assert readme_text, "Plugin README.md must be non-empty"
+        assert readme_path.is_file(), f"Missing {readme_path}"
+        assert readme_path.read_text(encoding="utf-8").strip()
 
-    @pytest.mark.parametrize("skill_name", EXPECTED_SKILLS)
-    def test_skills_have_valid_frontmatter_and_bodies(self, skill_name: str) -> None:
-        """Verify each Nebius SKILL.md has valid YAML frontmatter and body text."""
-        skill_path = SKILLS_DIR / skill_name / "SKILL.md"
-        assert skill_path.is_file(), f"Missing skill file: {skill_path}"
+        if has_mcp_config:
+            assert mcp_path.is_file(), f"Expected MCP config at {mcp_path}"
+            mcp_data = cast(
+                "dict[str, object]", json.loads(mcp_path.read_text("utf-8"))
+            )
+            servers = mcp_data.get("mcpServers")
+            assert isinstance(servers, dict)
+            assert servers
+        else:
+            assert not mcp_path.exists(), f"Unexpected MCP config at {mcp_path}"
 
-        raw_bytes = skill_path.read_bytes()
-        assert not raw_bytes.startswith(UTF8_BOM), f"UTF-8 BOM disallowed: {skill_path}"
-
-        frontmatter, body = _split_yaml_frontmatter(raw_bytes.decode("utf-8"))
-        name = frontmatter.get("name")
-        description = frontmatter.get("description")
-
-        assert isinstance(name, str), (
-            f"{skill_path} frontmatter 'name' must be a string"
-        )
-        assert name.strip(), f"{skill_path} frontmatter 'name' must be non-empty"
-        assert name == skill_name, (
-            f"Expected {skill_path} frontmatter name {skill_name!r}, got {name!r}"
-        )
-        assert isinstance(description, str), (
-            f"{skill_path} frontmatter 'description' must be a string"
-        )
-        assert description.strip(), (
-            f"{skill_path} frontmatter must define a non-empty 'description'"
-        )
-        assert body.strip(), f"{skill_path} Markdown body must be non-empty"
+        _assert_plugin_skills(plugin_dir, expected_skills)
 
     def test_practice_references_are_modular_bounded_and_base64_free(self) -> None:
         """Verify references/*.md count, < 1 MB size cap, and zero data:image/ blobs."""
@@ -299,14 +381,33 @@ class TestNebiusPluginBundle:
                 f"Expected {mod_name} to expose public callable/class APIs"
             )
 
+    def test_nebius_catalog_matches_problem_bank_markdown(self) -> None:
+        """Verify exact 1:1 parity between catalog.py and nebius-problem-bank.md."""
+        assert PROBLEM_BANK_MD_PATH.is_file(), f"Missing {PROBLEM_BANK_MD_PATH}"
+        md_text = PROBLEM_BANK_MD_PATH.read_text(encoding="utf-8")
+        md_problems, md_pairs = _parse_problem_bank_markdown(md_text)
+
+        catalog_problems = {
+            entry.frontend_id: (
+                entry.slug,
+                entry.difficulty,
+                entry.is_paid_only,
+                entry.category,
+            )
+            for entry in NEBIUS_PROBLEM_CATALOG
+        }
+        assert len(catalog_problems) == 64
+        assert md_problems == catalog_problems
+        assert md_pairs == CURATED_MOCK_PAIRS
+
     def test_nebius_catalog_supports_premium_and_go_127(self, tmp_path: Path) -> None:
         """Verify catalog exposes Free + LeetCode Premium problems and Go 1.27+ target."""
         all_problems = list_problems()
         free_problems = list_problems(include_paid=False)
         paid_ids = {item.frontend_id for item in all_problems if item.is_paid_only}
 
-        assert len(free_problems) >= 36
-        assert len(paid_ids) >= 15
+        assert len(free_problems) == 48
+        assert len(paid_ids) == 16
         assert {253, 269, 362, 1242}.issubset(paid_ids)
         assert all(not item.is_paid_only for item in free_problems)
         assert any(item.is_paid_only for item in recommend_problems(count=5))
@@ -326,7 +427,7 @@ class TestNebiusPluginBundle:
 
 @pytest.mark.unit
 class TestNebiusValidatorHelpers:
-    """Unit tests exercising failure modes of the Nebius plugin validators."""
+    """Unit tests exercising failure modes of the workspace plugin validators."""
 
     def test_rejects_unknown_plugin_json_keys(self) -> None:
         """Reject unrecognized top-level keys in plugin.json."""

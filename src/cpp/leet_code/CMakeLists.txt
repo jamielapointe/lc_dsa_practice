@@ -13,14 +13,13 @@ target_sources(
             FILES "${PROJECT_SOURCE_DIR}/src/include/leet_code/list_node.hpp"
 )
 target_compile_features(list_node INTERFACE cxx_std_23)
-target_link_libraries(
+target_link_libraries(list_node INTERFACE common::common project_options project_architecture)
+# Apply strict compiler warnings only to CMake's own header-set verification target so list_node's
+# header stays warning-clean without leaking -Werror or sanitizers into transitive consumers.
+target_compile_options(
     list_node
     INTERFACE
-        common::common
-        project_options
-        project_warnings
-        project_sanitizers
-        project_architecture
+        "$<BUILD_INTERFACE:$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,list_node_verify_interface_header_sets>:$<TARGET_PROPERTY:project_warnings,INTERFACE_COMPILE_OPTIONS>>>"
 )
 set_target_properties(
     leet_code::list_node
