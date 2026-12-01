@@ -3,15 +3,15 @@
 //! Mirrors `src/include/systems/platform.hpp` and `platform.h`.
 //! Supports Linux (`x86_64`, `aarch64`, `riscv64`) and macOS Apple Silicon (`arm64`).
 
-/// Cache-line size used to separate data written by different cores or
-/// processes (false-sharing avoidance) in shared layouts. `AArch64` targets
-/// (Linux `aarch64` and macOS Apple Silicon `arm64`) standardize on 128 bytes.
-#[cfg(target_arch = "aarch64")]
-pub const CACHE_LINE_SIZE: usize = 128;
-
-/// Cache-line size for `x86_64`, `riscv64`, and other non-`AArch64` platforms (64 bytes).
-#[cfg(not(target_arch = "aarch64"))]
-pub const CACHE_LINE_SIZE: usize = 64;
+/// Cache-line size in bytes used for false-sharing padding in shared layouts.
+///
+/// `AArch64` targets (Linux `aarch64` and macOS Apple Silicon `arm64`) standardize on 128 bytes;
+/// `x86_64`, `riscv64`, and other non-`AArch64` platforms use 64 bytes.
+pub const CACHE_LINE_SIZE: usize = if cfg!(target_arch = "aarch64") {
+    128
+} else {
+    64
+};
 
 /// Longest portable POSIX shared-memory object name, including the leading `/`.
 /// macOS allows 31 characters; 30 leaves headroom and is accepted by Linux
