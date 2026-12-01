@@ -23,7 +23,7 @@ Top-level layout:
 - Code, docs & tooling: `src/`, `test/`, `examples/{cpp,c}/systems/`, `examples/interop/crubit/`, `benchmarks/{cpp,c}/systems/`,
   `docs/{systems/,interop/crubit.md}`, `notebooks/benchmark_telemetry_explorer.py` (Marimo `0.25.2+`), `scripts/{benchmarks,ci,crubit,examples}/`.
 - Automation: `.agents/{rules/,plugins/{leetcode,nebius,systems}/,skills/{optimization-loop,rust-systems-tdd-coach}/}`,
-  `.github/workflows/{ci,pixi-update,scorecard}.yml`.
+  `.github/workflows/{ci,scorecard}.yml`.
 
 Never recreate legacy `include/`, `src/*.cpp`, or `tests/` paths, and never use the legacy `lc_dsa` namespace.
 

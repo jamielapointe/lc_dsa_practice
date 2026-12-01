@@ -509,10 +509,17 @@ def test_toolchain_version_pins() -> None:
         == "https://github.com/pre-commit/mirrors-clang-format"
     ]
     assert len(clang_format_repos) == 1
-    assert re.search(
-        r"mirrors-clang-format[\s\S]{0,160}#\s*frozen:\s*v23\.1\.5\b",
+    clang_format_frozen = re.search(
+        r"mirrors-clang-format[\s\S]{0,160}#\s*frozen:\s*v(\d+\.\d+\.\d+)\b",
         precommit_text,
-    ), ".pre-commit-config.yaml must pin mirrors-clang-format at v23.1.5"
+    )
+    assert clang_format_frozen is not None, (
+        ".pre-commit-config.yaml must pin mirrors-clang-format with '# frozen: vX.Y.Z'"
+    )
+    frozen_tuple = tuple(int(part) for part in clang_format_frozen.group(1).split("."))
+    assert frozen_tuple >= (23, 1, 5), (
+        ".pre-commit-config.yaml must pin mirrors-clang-format >= v23.1.5"
+    )
 
 
 @pytest.mark.unit

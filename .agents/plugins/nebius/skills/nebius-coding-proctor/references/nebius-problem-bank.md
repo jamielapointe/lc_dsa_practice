@@ -1,6 +1,6 @@
 # Nebius Curated LeetCode Problem Bank (Free & LeetCode Premium)
 
-Research-grounded catalog of **57 curated LeetCode problems (41 Free + 16 LeetCode Premium)** tailored to Nebius **Software Engineer - GPUaaS / AI Infra** and
+Research-grounded catalog of **64 curated LeetCode problems (48 Free + 16 LeetCode Premium)** tailored to Nebius **Software Engineer - GPUaaS / AI Infra** and
 **Software Engineer - GPUaaS / Networks** interviews across **Python 3.15**, **Go 1.27+** (`1.27.4`), **C++23**, **ISO C23**, and **Rust 1.100+**.
 
 Both Free (`is_paid_only: false`) and **LeetCode Premium** (`is_paid_only: true`) problems are supported first-class by `/leetcode-setup`, `leetcode` MCP
@@ -51,7 +51,9 @@ index math, unnecessary heap allocations, and poor variable naming (`i`, `j`, `t
 | `186` | `reverse-words-in-a-string-ii` | Medium | Premium | `R1`, `R2-P1` | `O(n)` / `O(1)` | Strict in-place mutable `char[]` / `[]byte` full-buffer reverse + word-span reverse with zero heap allocation; exposes off-by-one errors on the final word boundary. |
 | `271` | `encode-and-decode-strings` | Medium | Premium | `R1`, `R2-P1` | `O(n)` / `O(1)` beyond output | Length-prefixed binary/text wire framing (`<byte_len>#<payload>`) handling arbitrary embedded delimiters, empty strings, and UTF-8 bytes without escaping ambiguity. |
 | `80` | `remove-duplicates-from-sorted-array-ii` | Medium | Free | `R2-P1` | `O(n)` / `O(1)` | Generalizes `k`-multiplicity compaction over sorted telemetry/event arrays using a single invariant (`nums[write_idx - 2]`). |
+| `189` | `rotate-array` | Medium | Free | `R1` | `O(n)` / `O(1)` | Three-reversal in-place ring rotation (`k % n` normalization) modeling circular NIC RX/TX descriptor wrap-around math. |
 | `75` | `sort-colors` | Medium | Free | `R1`, `R2-P1` | `O(n)` / `O(1)` | Single-pass 3-way Dutch National Flag partition (analogous to partitioning `healthy` / `suspicious` / `hardware_problem` node slices in place). |
+| `42` | `trapping-rain-water` | Hard | Free | `R2-P2` | `O(n)` / `O(1)` | Converging two-pointer prefix/suffix watermark invariant reducing `O(n)` auxiliary arrays to `O(1)` space when bounding burst queue depths. |
 | `68` | `text-justification` | Hard | Free | `R2-P2` | `O(n)` / `O(1)` beyond output | Classic Round 2 Hard engineering test: zero-trickery modular arithmetic, exact last-line vs single-word padding rules, and clean helper decomposition without `tmp` spaghetti. |
 
 ---
@@ -111,6 +113,7 @@ Models Soperator/Slurm GPU reservation windows, maintenance drain coalescing, ho
 | `1834` | `single-threaded-cpu` | Medium | Free | `R2-P1`, `R2-P2` | `O(n log n)` / `O(n)` | Dual-stage arrival sorting + `(processing_time, index)` min-heap dispatcher; catches idle-gap clock jumps (`cur_time = max(cur_time, next_enqueue)`) and `int64` time accumulation overflow. |
 | `621` | `task-scheduler` | Medium | Free | `R2-P1` | `O(n)` / `O(1)` | Cooldown-spaced command scheduling (analogous to spacing rate-limited BMC Redfish resets or switch gNMI commits across targets). |
 | `759` | `employee-free-time` | Hard | Premium | `R2-P2` | `O(N log K)` / `O(K)` | `K`-way min-heap merge across `K` already-sorted per-node/per-rail busy schedules to emit cluster-wide synchronized maintenance / collective checkpoint windows without flattening `O(N log N)`. |
+| `1235` | `maximum-profit-in-job-scheduling` | Hard | Free | `R2-P2` | `O(n log n)` / `O(n)` | Sort-by-end DP paired with `upper_bound` binary search maximizing weighted Slurm reserved vs spot GPU batch utilization. |
 | `1606` | `find-servers-that-handled-most-number-of-requests` | Hard | Free | `R2-P2` | `O(n log k)` / `O(k)` | Min-heap of `(free_time, server_id)` + ordered set (`BTreeSet` / `std::set` / dual-heap wraparound) routing `i % k` requests onto healthy capacity rings. |
 
 ---
@@ -133,6 +136,7 @@ Redfish, YDB, and ring-buffer components.
 | `1188` | `design-bounded-blocking-queue` | Medium | Premium | `R2-P1`, `R2-P2` | `O(1)` per op / `O(capacity)` | Producer/consumer backpressure ring guarded by mutex + two condition variables (or counting semaphores) using `while` predicate loops against spurious wakeups. |
 | `1242` | `web-crawler-multithreaded` | Medium | Premium | `R2-P2` | `O(V + E)` / `O(V)` | Concurrent graph/fabric topology crawler testing atomic visited-set deduplication before enqueue, bounded worker concurrency, and deadlock-free in-flight work-counter termination. |
 | `588` | `design-in-memory-file-system` | Hard | Premium | `R2-P2` | `O(path_len + k log k)` / `O(nodes + bytes)` | Hierarchical inode/trie design (`mkdir -p`, lexicographic `ls` distinguishing file vs directory paths, `addContentToFile`); mirrors Virtual/OCI rootfs metadata trees and `/redfish/v1` URI routing. |
+| `295` | `find-median-from-data-stream` | Hard | Free | `R2-P2` | `O(log n)` add, `O(1)` median / `O(n)` | Balanced max-heap / min-heap streaming quantile tracker for online NCCL latency and GPU power median/MAD baselines. |
 
 ---
 
@@ -145,8 +149,11 @@ Tests monotonic predicate binary search over throughput/power ceilings, index-ga
 | `875` | `koko-eating-bananas` | Medium | Free | `R1`, `R2-P1` | `O(n log M)` / `O(1)` | Clean monotonic predicate `can_finish(rate)` binary search (`lo + (hi - lo) / 2`) with integer ceiling division `(p + rate - 1) / rate` (never float `ceil`). |
 | `1011` | `capacity-to-ship-packages-within-d-days` | Medium | Free | `R2-P1` | `O(n log(sum))` / `O(1)` | Computes minimum per-wave NIC/NVMe bandwidth to complete ordered image/checkpoint transfers inside `D` windows (`lo = max(weights)`, `hi = sum(weights)`). |
 | `1060` | `missing-element-in-sorted-array` | Medium | Premium | `R1`, `R2-P1` | `O(log n)` / `O(1)` | Binary search over monotonic gap count `missing(idx) = nums[idx] - nums[0] - idx`; models `O(log n)` sequence-gap / dropped-packet / missing-VLAN-ID lookup in sorted telemetry indices. |
+| `33` | `search-in-rotated-sorted-array` | Medium | Free | `R1` | `O(log n)` / `O(1)` | Exact `<=` vs `<` half-sorted ring predicate discipline for binary-searching wrapped monotonic epoch logs in fixed-capacity SoL ring files. |
+| `137` | `single-number-ii` | Medium | Free | `R1`, `R2-P1` | `O(n)` / `O(1)` | `O(1)`-space mod-3 bitwise state machine (`ones`, `twos`) with signed two's-complement discipline for 3-node Ring Replay SDC tensor-fingerprint triangulation. |
 | `410` | `split-array-largest-sum` | Hard | Free | `R2-P2` | `O(n log(sum))` / `O(1)` | Minimizes maximum shard/worker load across `k` contiguous partitions via parametric binary search. |
 | `2141` | `maximum-running-time-of-n-computers` | Hard | Free | `R2-P2` | `O(m log(sum / n))` / `O(1)` | Parametric binary search (`sum(min(b, T)) >= n * T`) modeling cluster runtime under pooled power/UPS/spare-tray budgets; requires `int64` overflow protection. |
+| `847` | `shortest-path-visiting-all-nodes` | Hard | Free | `R2-P2` | `O(n^2 * 2^n)` / `O(n * 2^n)` | Multi-source `(node, visited_bitmask)` BFS state encoding generating minimal multi-hop RDMA loopback probe tours across 8-rail switches. |
 | `187` | `repeated-dna-sequences` | Medium | Free | `R2-P1` | `O(n)` / `O(n)` | 20-bit rolling bitmask (`((mask << 2) | code) & ((1 << 20) - 1)`) avoiding 10-character substring allocations on every step. |
 | `260` | `single-number-iii` | Medium | Free | `R2-P1` | `O(n)` / `O(1)` | Isolates lowest set XOR bit (`diff & (~diff + 1)` using unsigned cast in C/C++ to avoid `INT32_MIN` UB!) to partition two unpaired fault/parity IDs in `O(1)` space. |
 | `1117` | `building-h2o` | Medium | Free | `R2-P1`, `R2-P2` | `O(n)` / `O(1)` sync state | Barrier + semaphore coordination (`cpp`, `python3`, `golang`, `c` snippets on LeetCode) testing deadlock-free multi-thread rendezvous without busy-spinning. |

@@ -32,15 +32,31 @@
   },
   "lockFileMaintenance": {
     "enabled": true,
+    "minimumReleaseAge": null,
     "schedule": [
       "before 6am on monday"
     ]
   },
+  // Crubit interop crates depend on local paths under build/crubit/ generated
+  // by `pixi run crubit-bootstrap`, which are absent in Renovate's container.
+  "ignorePaths": [
+    "examples/interop/**",
+    "test/rust/interop/**"
+  ],
 
   // ===========================================================================
-  // Package grouping
+  // Package grouping & overrides
   // ===========================================================================
   "packageRules": [
+    {
+      "description": "Suppress false-positive 1-year abandonment warnings on mature slow-cadence foundational packages",
+      "matchPackageNames": [
+        "ninja",
+        "pyyaml",
+        "pre-commit/pre-commit-hooks"
+      ],
+      "abandonmentThreshold": null
+    },
     {
       "description": "Group all GitHub Actions updates into a single weekly pull request",
       "matchManagers": [

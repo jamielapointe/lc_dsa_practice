@@ -10,7 +10,7 @@ interviews, and Senior/Staff infrastructure scale-up follow-ups.
 
 ## Related Skills & References
 
-- **Curated Problem Bank**: [references/nebius-problem-bank.md](references/nebius-problem-bank.md) (57 curated Free and LeetCode Premium problems across 6
+- **Curated Problem Bank**: [references/nebius-problem-bank.md](references/nebius-problem-bank.md) (64 curated Free and LeetCode Premium problems across 6
   Nebius categories, `~/.env` Premium hot-reload authentication notes, Round 1 vs Round 2 mapping, and 10 curated 90-minute mock pairs `R2-P1` to `R2-P10`).
 - **Proctor Rubric & Language Checklists**: [references/proctor-rubric-and-traps.md](references/proctor-rubric-and-traps.md) (0-4 scoring rubric, automatic
   rejection triggers, Socratic dry-run prompt templates, and Python 3.15, Go 1.27+ (`1.27.4`), C++23, ISO C23, and Rust 1.100+ review checklists).

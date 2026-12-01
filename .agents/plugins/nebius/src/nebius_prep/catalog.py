@@ -37,7 +37,7 @@ _LANGUAGE_SUPPORT_NOTES: dict[TargetLanguage, str] = {
 }
 
 NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
-    # 1. in-place-buffers (2 Premium + 6 Free = 8 problems)
+    # 1. in-place-buffers (2 Premium + 8 Free = 10 problems)
     ProblemEntry(
         frontend_id=186,
         slug="reverse-words-in-a-string-ii",
@@ -118,6 +118,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         systems_followup_anchor="Partitioning GPU nodes into healthy, suspicious, and hardware_problem pools.",
     ),
     ProblemEntry(
+        frontend_id=88,
+        slug="merge-sorted-array",
+        title="Merge Sorted Array",
+        difficulty="Easy",
+        category="in-place-buffers",
+        rounds=(1,),
+        nebius_rationale="Tests reverse write-cursor discipline preventing unread tail overwrite in pre-allocated buffers.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Merging sorted per-core telemetry batches in place without scratch heap allocations.",
+    ),
+    ProblemEntry(
         frontend_id=42,
         slug="trapping-rain-water",
         title="Trapping Rain Water",
@@ -127,6 +138,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         nebius_rationale="Round 2 stretch test for reducing O(N) auxiliary prefix arrays to O(1) space.",
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Bounding burst queue depth across uneven egress link capacities.",
+    ),
+    ProblemEntry(
+        frontend_id=68,
+        slug="text-justification",
+        title="Text Justification",
+        difficulty="Hard",
+        category="in-place-buffers",
+        rounds=(2,),
+        nebius_rationale="Classic Round 2 Hard testing exact modular padding rules, last-line edge cases, and helper clarity.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Formatting fixed-column serial console and Redfish diagnostic tables without buffer overruns.",
     ),
     # 2. sliding-window (2 Premium + 6 Free = 8 problems)
     ProblemEntry(
@@ -219,7 +241,7 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Tracking rolling peak GPU junction temperature and 50V shelf power spikes.",
     ),
-    # 3. trees-graphs-dfs (4 Premium + 6 Free = 10 problems)
+    # 3. trees-graphs-dfs (4 Premium + 8 Free = 12 problems)
     ProblemEntry(
         frontend_id=261,
         slug="graph-valid-tree",
@@ -313,6 +335,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         systems_followup_anchor="Auditing YDB DataShard key-range split boundaries for non-overlapping invariants.",
     ),
     ProblemEntry(
+        frontend_id=652,
+        slug="find-duplicate-subtrees",
+        title="Find Duplicate Subtrees",
+        difficulty="Medium",
+        category="trees-graphs-dfs",
+        rounds=(2,),
+        nebius_rationale="Tests O(N) post-order integer structural ID interning vs naive O(N^2) string serialization.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Deduplicating identical Leaf/Pod subtree device topologies across NetBox inventories.",
+    ),
+    ProblemEntry(
         frontend_id=399,
         slug="evaluate-division",
         title="Evaluate Division",
@@ -322,6 +355,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         nebius_rationale="Tests weighted graph construction, unknown-node queries, and visited-set hygiene.",
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Computing relative link oversubscription ratios across multi-tier CLOS fabrics.",
+    ),
+    ProblemEntry(
+        frontend_id=787,
+        slug="cheapest-flights-within-k-stops",
+        title="Cheapest Flights Within K Stops",
+        difficulty="Medium",
+        category="trees-graphs-dfs",
+        rounds=(2,),
+        nebius_rationale="Evaluates hop-bounded Bellman-Ford / pruned Dijkstra routing under strict hop budgets.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Computing lowest-cost SRv6 uSID failover paths within bounded Clos hop ceilings.",
     ),
     ProblemEntry(
         frontend_id=124,
@@ -334,7 +378,7 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Scoring worst-case latency paths across PCIe Gen5 retimers and NVLink switches.",
     ),
-    # 4. intervals-scheduling (3 Premium + 7 Free = 10 problems)
+    # 4. intervals-scheduling (3 Premium + 8 Free = 11 problems)
     ProblemEntry(
         frontend_id=253,
         slug="meeting-rooms-ii",
@@ -416,6 +460,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         systems_followup_anchor="Sizing standby GB200 compute-tray pools for overlapping tenant reservations.",
     ),
     ProblemEntry(
+        frontend_id=1834,
+        slug="single-threaded-cpu",
+        title="Single-Threaded CPU",
+        difficulty="Medium",
+        category="intervals-scheduling",
+        rounds=(2,),
+        nebius_rationale="Tests arrival-sorted min-heap dispatch, idle-gap clock jumps, and 64-bit timestamp overflow hygiene.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Dispatching non-preemptive BMC firmware flash jobs by shortest duration with deterministic tie-breaking.",
+    ),
+    ProblemEntry(
         frontend_id=621,
         slug="task-scheduler",
         title="Task Scheduler",
@@ -448,7 +503,7 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Routing Regional Provisioning API RPCs across modulo-ring workers during node drains.",
     ),
-    # 5. systems-design-ds (4 Premium + 7 Free = 11 problems)
+    # 5. systems-design-ds (4 Premium + 8 Free = 12 problems)
     ProblemEntry(
         frontend_id=1242,
         slug="web-crawler-multithreaded",
@@ -553,6 +608,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         systems_followup_anchor="Pre-allocated Linux NAPI, eBPF ringbuf, and NVMe FAIL_STATIC telemetry queues.",
     ),
     ProblemEntry(
+        frontend_id=1797,
+        slug="design-authentication-manager",
+        title="Design Authentication Manager",
+        difficulty="Medium",
+        category="systems-design-ds",
+        rounds=(1, 2),
+        nebius_rationale="Tests lazy expiry queue + hash map amortized O(1) TTL lease renewals without full-map scans.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Managing OpenBMC X-Auth-Token session TTLs and breakglass_lease renewals at scale.",
+    ),
+    ProblemEntry(
         frontend_id=460,
         slug="lfu-cache",
         title="LFU Cache",
@@ -574,7 +640,7 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Online median/MAD baseline tracking for NCCL latency and GPU power telemetry.",
     ),
-    # 6. binary-search-bitmask (1 Premium + 6 Free = 7 problems)
+    # 6. binary-search-bitmask (1 Premium + 10 Free = 11 problems)
     ProblemEntry(
         frontend_id=1060,
         slug="missing-element-in-sorted-array",
@@ -632,6 +698,39 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         systems_followup_anchor="3-node Ring Replay SDC tensor-fingerprint triangulation bitmasks.",
     ),
     ProblemEntry(
+        frontend_id=187,
+        slug="repeated-dna-sequences",
+        title="Repeated DNA Sequences",
+        difficulty="Medium",
+        category="binary-search-bitmask",
+        rounds=(2,),
+        nebius_rationale="Tests 20-bit rolling bitmask windowing to avoid per-step substring heap allocations.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Rolling compact bit-packed optical FEC / PCIe AER error-burst signatures.",
+    ),
+    ProblemEntry(
+        frontend_id=260,
+        slug="single-number-iii",
+        title="Single Number III",
+        difficulty="Medium",
+        category="binary-search-bitmask",
+        rounds=(2,),
+        nebius_rationale="Tests unsigned lowest-set-bit XOR partitioning (`diff & (~diff + 1)`) avoiding INT32_MIN UB.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Isolating two unpaired faulty lane/rank IDs from streaming parity checksums in O(1) space.",
+    ),
+    ProblemEntry(
+        frontend_id=1117,
+        slug="building-h2o",
+        title="Building H2O",
+        difficulty="Medium",
+        category="binary-search-bitmask",
+        rounds=(2,),
+        nebius_rationale="Evaluates barrier + counting-semaphore multi-thread rendezvous without busy-spinning or deadlocks.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Synchronizing multi-rail NIC + GPU + NVSwitch readiness barriers before collective launch.",
+    ),
+    ProblemEntry(
         frontend_id=410,
         slug="split-array-largest-sum",
         title="Split Array Largest Sum",
@@ -641,6 +740,17 @@ NEBIUS_PROBLEM_CATALOG: tuple[ProblemEntry, ...] = (
         nebius_rationale="Round 2 Hard testing parametric binary search over worst-case shard load.",
         production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
         systems_followup_anchor="Balancing pipeline-parallel (PP) layer partitions across heterogeneous racks.",
+    ),
+    ProblemEntry(
+        frontend_id=2141,
+        slug="maximum-running-time-of-n-computers",
+        title="Maximum Running Time of N Computers",
+        difficulty="Hard",
+        category="binary-search-bitmask",
+        rounds=(2,),
+        nebius_rationale="Tests parametric binary search (`sum(min(b, T)) >= n * T`) with 64-bit overflow protection.",
+        production_constraints=_COMMON_PRODUCTION_CONSTRAINTS,
+        systems_followup_anchor="Sizing sustained cluster runtime under pooled rack UPS and hot-spare compute-tray budgets.",
     ),
     ProblemEntry(
         frontend_id=847,
@@ -659,8 +769,8 @@ CURATED_MOCK_PAIRS: tuple[tuple[str, int, int], ...] = (
     ("R2-P1", 443, 146),
     ("R2-P2", 1004, 239),
     ("R2-P3", 210, 1606),
-    ("R2-P4", 2406, 410),
-    ("R2-P5", 567, 460),
+    ("R2-P4", 2406, 2141),
+    ("R2-P5", 652, 460),
     ("R2-P6", 981, 124),
     ("R2-P7", 186, 269),
     ("R2-P8", 362, 588),

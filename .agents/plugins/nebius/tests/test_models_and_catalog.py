@@ -51,8 +51,8 @@ class TestCatalogAndModels:
     def test_catalog_covers_free_and_premium_problems_across_six_categories(
         self,
     ) -> None:
-        """Catalog contains 38 Free + 16 LeetCode Premium problems across 6 categories."""
-        assert len(NEBIUS_PROBLEM_CATALOG) == 54
+        """Catalog contains 48 Free + 16 LeetCode Premium problems across 6 categories."""
+        assert len(NEBIUS_PROBLEM_CATALOG) == 64
         seen_ids: set[int] = set()
         seen_slugs: set[str] = set()
         categories_seen = {entry.category for entry in NEBIUS_PROBLEM_CATALOG}
@@ -69,7 +69,7 @@ class TestCatalogAndModels:
             item for item in NEBIUS_PROBLEM_CATALOG if not item.is_paid_only
         ]
         paid_entries = [item for item in NEBIUS_PROBLEM_CATALOG if item.is_paid_only]
-        assert len(free_entries) == 38
+        assert len(free_entries) == 48
         assert len(paid_entries) == 16
         assert {item.frontend_id for item in paid_entries} == _EXPECTED_PREMIUM_IDS
         assert {item.category for item in free_entries} == set(PROBLEM_CATEGORIES)
@@ -80,13 +80,13 @@ class TestCatalogAndModels:
         """Default queries include Premium problems while `include_paid=False` filters cleanly."""
         all_items = list_problems()
         free_items = list_problems(include_paid=False)
-        assert len(all_items) == 54
-        assert len(free_items) == 38
+        assert len(all_items) == 64
+        assert len(free_items) == 48
         assert any(item.is_paid_only for item in all_items)
         assert all(item.is_paid_only is False for item in free_items)
 
         r2_hards = list_problems(interview_round=2, difficulty="Hard")
-        assert len(r2_hards) >= 9
+        assert len(r2_hards) >= 11
         assert all(p.difficulty == "Hard" and 2 in p.rounds for p in r2_hards)
 
         default_picks = recommend_problems(count=5)
@@ -111,9 +111,15 @@ class TestCatalogAndModels:
         assert pick_a == pick_b
         assert len(pick_a) == 2
 
-        easy_r1 = recommend_problems(interview_round=1, difficulty="Easy", count=2)
-        assert {item.frontend_id for item in easy_r1} == {252, 359}
-        assert all(item.is_paid_only is True for item in easy_r1)
+        easy_r1 = recommend_problems(interview_round=1, difficulty="Easy", count=3)
+        assert {item.frontend_id for item in easy_r1} == {88, 252, 359}
+        free_easy_r1 = recommend_problems(
+            interview_round=1,
+            difficulty="Easy",
+            include_paid=False,
+            count=3,
+        )
+        assert [item.frontend_id for item in free_easy_r1] == [88]
 
     def test_recommend_invalid_inputs_raise_value_error(self) -> None:
         """Invalid count or impossible filter combinations raise ValueError."""
@@ -122,7 +128,7 @@ class TestCatalogAndModels:
 
         with pytest.raises(ValueError, match="No Nebius problems matched"):
             recommend_problems(
-                interview_round=1,
+                category="sliding-window",
                 difficulty="Easy",
                 include_paid=False,
             )

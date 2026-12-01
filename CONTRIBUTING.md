@@ -48,7 +48,7 @@ This guide covers the development workflow, security policies, and dependency ma
    ```
 
 4. **Split TOML configuration**: Pixi workspace, dependencies, and tasks live in `pixi.toml` (`requires-pixi = ">=0.84.2"`); PEP 621/735 package
-   metadata (`uv_build`) and tool config (`ruff`, `basedpyright`, `ty`, `pytest`, `deptry`, `coverage`, `rumdl`) live in `pyproject.toml`. Run
+   metadata (`uv_build`) and tool config (`ruff`, `basedpyright`, `ty`, `pytest`, `deptry`, `coverage`, `rumdl`, `tombi`) live in `pyproject.toml`. Run
    `pixi run format-toml` (`tombi`) after edits; CI and `prek` fail if TOML files are unformatted.
 
 ## Code conventions
@@ -99,5 +99,5 @@ This guide covers the development workflow, security policies, and dependency ma
 ## Automated dependency maintenance
 
 Renovate (`renovate.jsonc`) opens grouped pull requests before 6:00 AM on Mondays (Pacific): `github-actions`,
-`pre-commit-hooks`, and `pixi-dependencies`. A weekly `pixi-update` workflow also refreshes `pixi.lock`. Check the
+`pre-commit-hooks`, `pixi-dependencies`, `cargo-dependencies`, and weekly `lockFileMaintenance` (`pixi.lock`). Check the
 Dependency Dashboard issue for pending updates and verify all CI matrix jobs before merging.

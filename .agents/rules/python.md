@@ -1,7 +1,7 @@
 ---
 trigger: glob
-description: Python 3.15 coding standards, Ruff 23-family linting, basedpyright/ty typing, LeetCode track contracts, pytest/coverage gates, and Marimo notebook rules.
-globs: "src/python/**/*.py, test/python/**/*.py, scripts/**/*.py, notebooks/**/*.py, .agents/plugins/leetcode/**/*.py, pyproject.toml"
+description: Python 3.15 coding standards, Ruff 23-family linting, basedpyright/ty typing, LeetCode & Nebius plugin contracts, pytest/coverage gates, and Marimo notebook rules.
+globs: "src/python/**/*.py, test/python/**/*.py, scripts/**/*.py, notebooks/**/*.py, .agents/plugins/leetcode/**/*.py, .agents/plugins/nebius/**/*.py, pyproject.toml"
 ---
 
 # Python 3.15 & Marimo Rules
@@ -22,7 +22,7 @@ globs: "src/python/**/*.py, test/python/**/*.py, scripts/**/*.py, notebooks/**/*
 ## Track: Python LeetCode (`leet_code`)
 
 - Modules live in `src/python/leet_code/<slug_snake>.py`; tests in `test/python/leet_code/test_<slug_snake>.py`. No registration is required because Pixi
-  activation sets `PYTHONPATH` (`src/python`, `.agents/plugins/leetcode/src`, repo root).
+  activation sets `PYTHONPATH` (`src/python`, `.agents/plugins/leetcode/src`, `.agents/plugins/nebius/src`, repo root).
 - Reuse shared helpers in `src/python/leet_code/utility.py` (such as `is_sorted`) rather than duplicating logic across modules.
 - Public contract: expose an idiomatic, fully typed `snake_case` API (Google docstrings, `ValueError` on invalid input) **and** the LeetCode compatibility
   wrapper `class Solution` with the official method name (suppress `invalid-function-name` on that method line via `# noqa: invalid-function-name`). Design
@@ -34,11 +34,12 @@ globs: "src/python/**/*.py, test/python/**/*.py, scripts/**/*.py, notebooks/**/*
   - Tier 3: `hypothesis` property-based invariants.
   - Tier 4: `@pytest.mark.stress` with `time.perf_counter()` bounds.
 
-## LeetCode MCP Server, Coverage & Marimo Notebooks
+## Workspace Plugins (`leetcode_mcp` & `nebius_prep`), Coverage & Marimo Notebooks
 
-- The `leetcode` MCP server tests in `.agents/plugins/leetcode/tests/` run under the root `pytest` configuration (`pixi run test-python`). Live-network tests
-  are marked `@pytest.mark.live` and deselected by default (`-m "not live"`).
-- **Coverage gate**: `pixi run cov-python` enforces >= 85% branch-enabled coverage across **both** `src/python/leet_code` and
-  `.agents/plugins/leetcode/src/leetcode_mcp`.
+- Plugin test suites in `.agents/plugins/leetcode/tests/` (`leetcode` MCP server) and `.agents/plugins/nebius/tests/` (`nebius_prep` CLI, catalog, labs & katas)
+  run under the root `pytest` configuration (`pixi run test-python`). Live-network tests are marked `@pytest.mark.live` and deselected by default
+  (`-m "not live"`).
+- **Coverage gate**: `pixi run cov-python` enforces >= 85% branch-enabled coverage across `src/python/leet_code`, `.agents/plugins/leetcode/src/leetcode_mcp`,
+  and `.agents/plugins/nebius/src/nebius_prep`.
 - **Marimo notebooks** (`notebooks/`, Marimo `0.25.2+`): validate DAG strictness with `pixi run notebook-check` (`marimo check --strict notebooks/`), headless
   execution (`pixi run python notebooks/benchmark_telemetry_explorer.py`), and embedded pytest (`pixi run pytest notebooks/benchmark_telemetry_explorer.py -v`).

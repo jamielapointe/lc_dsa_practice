@@ -18,7 +18,7 @@ and integrates directly with the sibling `leetcode` workspace plugin (`/leetcode
 │   ├── nebius-coding-proctor/
 │   │   ├── SKILL.md                         # 3-mode router: scaffold, strict no-AI proctor, follow-ups
 │   │   └── references/
-│   │       ├── nebius-problem-bank.md       # 57 curated Free & LeetCode Premium problems across 6 categories
+│   │       ├── nebius-problem-bank.md       # 64 curated Free & LeetCode Premium problems across 6 categories
 │   │       └── proctor-rubric-and-traps.md  # Round 1 & 2 rubric, dry-run nudges, 5-language checklists
 │   └── nebius-practice/
 │       ├── SKILL.md                         # Incident labs, infra katas, corpus sync & oral drills
@@ -142,7 +142,7 @@ section discovery, then invoke `nebius-practice` to run `workflows/synthesize_fr
 ## Verification
 
 ```bash
-python -m json.tool .agents/plugins/nebius/plugin.json > /dev/null
+pixi run python -m json.tool .agents/plugins/nebius/plugin.json > /dev/null
 pixi run rumdl check .agents/plugins/nebius
 pixi run ruff check .agents/plugins/nebius/src .agents/plugins/nebius/tests
 pixi run typecheck
