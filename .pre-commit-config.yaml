@@ -64,7 +64,7 @@ repos:
   # 4. Markdown Formatting & Linting (rumdl v0.3.4)
   # ---------------------------------------------------------------------------
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: df5a947a3af0dba56640e644c6b9316184749168 # frozen: v0.3.4
+    rev: ca7d5750ec36fb0d6a651bee7f2b9e8a8f3ae776 # frozen: v0.3.8
     hooks:
       - id: rumdl
         args: [--fix]
@@ -74,7 +74,7 @@ repos:
   # 5. Renovate Config Validation (renovatebot 44.239.1)
   # ---------------------------------------------------------------------------
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 6f9f6fb27042eeb2c12163c94cf22289e9710eda # frozen: 44.239.1
+    rev: fd15e68508449d3fb7e2e9e58775e17065db48ca # frozen: 44.264.1
     hooks:
       - id: renovate-config-validator
         files: '^renovate\.jsonc?$'
