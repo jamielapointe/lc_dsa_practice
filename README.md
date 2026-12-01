@@ -82,6 +82,9 @@ pixi run interop-release      # configure, build, and test interop suite with LT
 pixi run examples-interop     # build C++23 and Rust 2024 interop showcase demos
 pixi run clippy-interop       # cargo clippy (-D warnings) across interop Rust crates
 
+# Nebius AI infrastructure & live coding prep
+pixi run nebius-prep --help   # corpus scanner, LeetCode recommender, GCP VM lab & kata generator
+
 # Quality
 pixi run lint                 # ruff check (23 rule families, preview rules)
 pixi run lint-fix             # ruff check --fix
@@ -135,7 +138,7 @@ pixi run pre-commit           # prek over the whole tree
 │   └── examples/                                   # multi-process and Crubit example runners and log verifiers
 ├── .agents/
 │   ├── rules/                                      # scoped Antigravity rules (.agents/rules/*.md)
-│   ├── plugins/{leetcode,systems}/                 # track plugins and skills
+│   ├── plugins/{leetcode,nebius,systems}/          # track & interview-prep plugins and skills
 │   └── skills/{optimization-loop,rust-systems-tdd-coach}/ # workspace skills & references
 └── .github/workflows/             # ci, pixi-update, scorecard
 ```
@@ -143,9 +146,10 @@ pixi run pre-commit           # prek over the whole tree
 ## Adding a LeetCode problem
 
 Use the `leetcode` agent plugin and **always name the language**, for example "Set up LeetCode #1 in Python" or "Set up
-LeetCode #2 in C++". It fetches the problem, generates documented stubs and a 4-tier test suite that starts red, and
-verifies the build. See [`.agents/plugins/leetcode/README.md`](.agents/plugins/leetcode/README.md) and
-[`AGENTS.md`](AGENTS.md) for the file contracts.
+LeetCode #253 in C++". Both Free and **LeetCode Premium** problems are supported (set `LEETCODE_SESSION` and optional
+`LEETCODE_CSRFTOKEN` in `~/.env`; `leetcode-mcp` hot-reloads credentials without restarting). It fetches the problem, generates
+documented stubs and a 4-tier test suite that starts red, and verifies the build. See
+[`.agents/plugins/leetcode/README.md`](.agents/plugins/leetcode/README.md) and [`AGENTS.md`](AGENTS.md) for the file contracts.
 
 ## Adding a systems problem
 
@@ -186,6 +190,22 @@ Rust crash course and senior interview preparation workflow tailored for veteran
 - **Interview-Grade Critique**: Evaluates completed implementations against a 4-pillar rubric (idiomatic Rust/Edition 2024,
   zero-cost abstractions, memory safety/Miri, algorithmic complexity).
 
+## Practicing Nebius AI infrastructure & live coding
+
+Use the `nebius` agent plugin ([`.agents/plugins/nebius/README.md`](.agents/plugins/nebius/README.md)) and `pixi run nebius-prep` for
+Nebius AI cloud / GPUaaS infrastructure engineering and live coding interview preparation:
+
+- **`nebius-coding-proctor`**: Recommends Nebius-aligned Free and **LeetCode Premium** problems (with `--free-only` as an opt-in
+  filter) and delegates scaffolding to `/leetcode-setup` (requiring an explicit `cpp`, `python`, or `rust` language choice, with
+  forward-compatible `go` guidance), runs strict no-AI 60-minute Round 1 and 90-minute Round 2 live coding mocks across Python 3.15,
+  Go 1.27+ (`1.27.4`), C++23, ISO C23, and Rust 1.100+ (mandatory pre-code plan gate, adversarial dry-run trace nudging,
+  zero-throwaway-identifier audit), and conducts post-solve systems follow-up interrogations.
+- **`nebius-practice` & `pixi run nebius-prep`**: Dynamically scans drop-in study documents in
+  `.agents/plugins/nebius/skills/nebius-practice/references/*.md`, generates workstation-safe broken GCP VM troubleshooting lab bundles
+  (`.agents/scratch/nebius_labs/<lab-id>/` with `inject_fault.sh --confirm-lab-vm`, `verify_fix.sh`, and `gcloud_vm_lab.sh`), scaffolds
+  self-contained TDD-red infrastructure katas (`.agents/scratch/nebius_katas/<kata-id>-<lang>/` across Python 3.15, ISO C23, C++23, and
+  Go 1.27+ / `1.27.4`), and synthesizes new labs/katas from newly added reference Markdown via Antigravity background workflows.
+
 ## Quality gates
 
 - **C++23 & ISO C23**: CMake 4.5+ (`CMD_NON_TARGET_DIRECTIVE`, `FILE_SET HEADERS`/`SOURCES`, CPS `PACKAGE_INFO`, SPDX 3.0.1 `SBOM`), LLVM/Clang 23.1.5+,
@@ -194,8 +214,8 @@ Rust crash course and senior interview preparation workflow tailored for veteran
   `undocumented_unsafe_blocks` denied), `cargo test --workspace`, 85% line coverage (`cov-rust`), and bidirectional Crubit interop (`test-interop`,
   `interop-release`, `clippy-interop`).
 - **Python**: Python 3.15 (`PEP 649` native annotations, `TID251` bans `from __future__ import annotations`), ruff (23 families, 88 cols, double quotes,
-  `RUF201` full rule names), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`) with 85% coverage on `src/python/leet_code` and
-  `leetcode_mcp`, `deptry` + `pip-audit` (`audit`), and reactive Marimo (`notebook-check`).
+  `RUF201` full rule names), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`) with 85% coverage on `src/python/leet_code`,
+  `leetcode_mcp`, and `nebius_prep`, `deptry` + `pip-audit` (`audit`), and reactive Marimo (`notebook-check`).
 - **Repo**: gersemi, tombi (`format-toml-check`), prek, rumdl, gitleaks, actionlint, zizmor, Renovate config validation.
 
 Contributor workflow and supply-chain rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).

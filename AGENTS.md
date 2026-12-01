@@ -22,7 +22,7 @@ Top-level layout:
   `.cargo/config.toml`, `pixi.toml`, `pyproject.toml`, `pixi.lock`.
 - Code, docs & tooling: `src/`, `test/`, `examples/{cpp,c}/systems/`, `examples/interop/crubit/`, `benchmarks/{cpp,c}/systems/`,
   `docs/{systems/,interop/crubit.md}`, `notebooks/benchmark_telemetry_explorer.py` (Marimo `0.25.2+`), `scripts/{benchmarks,ci,crubit,examples}/`.
-- Automation: `.agents/{rules/,plugins/{leetcode,systems}/,skills/{optimization-loop,rust-systems-tdd-coach}/}`,
+- Automation: `.agents/{rules/,plugins/{leetcode,nebius,systems}/,skills/{optimization-loop,rust-systems-tdd-coach}/}`,
   `.github/workflows/{ci,pixi-update,scorecard}.yml`.
 
 Never recreate legacy `include/`, `src/*.cpp`, or `tests/` paths, and never use the legacy `lc_dsa` namespace.
@@ -46,6 +46,7 @@ pixi run cov-cpp | cov-python | cov-rust     # coverage gates (>= 85%)
 pixi run crubit-bootstrap | test-interop | interop-release | examples-interop | clippy-interop
 pixi run cpp-benchmark | cpp-benchmark-build # local-only Google Benchmark suite
 pixi run check-traceability                  # docs/systems <-> C++/C/Rust test traceability
+pixi run nebius-prep --help                  # Nebius corpus, problem recommender, GCP labs & katas
 pixi run typecheck | audit | notebook-check  # basedpyright+ty, deptry+pip-audit, marimo --strict
 pixi run format-toml | format-toml-check | format-cmake | format-cpp | lint | format | lint-md
 pixi run pre-commit                          # full prek gate; run before every commit
@@ -66,8 +67,11 @@ Detailed per-track rules live in flat `.agents/rules/*.md` files (Antigravity do
 
 Workspace plugins & skills:
 
-- **`.agents/plugins/leetcode`** (`leetcode-setup` + `leetcode` MCP via `pixi run --quiet leetcode-mcp`): **user MUST specify language (`cpp`, `python`, or
-  `rust`); ask if missing.**
+- **`.agents/plugins/leetcode`** (`leetcode-setup` + `leetcode` MCP via `pixi run --quiet leetcode-mcp`): scaffolds Free and **LeetCode Premium** problems
+  (`LEETCODE_SESSION` hot-reloaded from `~/.env`); **user MUST specify language (`cpp`, `python`, or `rust`); ask if missing.**
+- **`.agents/plugins/nebius`** (`nebius-coding-proctor` + `nebius-practice`, CLI via `pixi run nebius-prep`): Nebius AI infrastructure prep — curated Free +
+  LeetCode Premium `/leetcode-setup` scaffolding, strict no-AI Round 1/2 live coding proctor, broken GCP VM labs, and Python 3.15/C23/C++23/Go 1.27+ (`1.27.4`)
+  katas in `.agents/scratch/`.
 - **`.agents/plugins/systems`** (`systems-setup`, no MCP): scaffolds traceable specs (`docs/systems/<name>.md`), outline/stubs, and red tests (`cpp`, `c`, or
   `rust`).
 - **`.agents/skills/optimization-loop`**: C++23 systems benchmarking + Bayesian BEST + ROPE optimization loop.
@@ -86,7 +90,7 @@ Always-enforced cross-cutting guardrails:
 | :--- | :--- |
 | C++23 & ISO C23 | `clang-format` (Google), `clang-tidy` (`WarningsAsErrors: "*"`), Google Integer Types, pure `-std=c23`, ASan/UBSan/TSan, >= 85% (`cov-cpp`) |
 | Rust 1.100+ | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`, >= 85% (`cov-rust`) |
-| Python 3.15 | `ruff` (23 preview families, `RUF201`), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`), `audit`, >= 85% (`src/python/leet_code` + `leetcode_mcp`) |
+| Python 3.15 | `ruff` (23 preview families, `RUF201`), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`), `audit`, >= 85% (`src/python/leet_code`, `leetcode_mcp`, `nebius_prep`) |
 | Notebooks | Marimo `0.25.2+` (`pixi run notebook-check`: `marimo check --strict`, headless run, embedded pytest) |
 | CMake, Docs & Hygiene | `gersemi` (100 cols), `rumdl` (160 cols GFM), `prek`, `tombi`, `gitleaks`, `actionlint`, `zizmor`, Renovate validator |
 

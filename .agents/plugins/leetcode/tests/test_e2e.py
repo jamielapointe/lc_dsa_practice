@@ -71,6 +71,13 @@ class TestTier2SkillSpecification:
         assert "references/python.md" in content
         assert "references/rust.md" in content
         assert "github-mcp-server" in content
+        assert "LEETCODE_SESSION" in content
+        assert "read -rs" in content
+        assert "chmod 600 ~/.env" in content
+        assert (
+            "If the problem is premium-only the tool returns an error; report it and stop."
+            not in content
+        )
 
     @pytest.mark.parametrize(
         ("reference", "required"),

@@ -49,7 +49,7 @@ async def get_problem(problem_query: str) -> ProblemDetails:
         C++/Python 3/Rust template snippets, test cases, constraints, and tags.
 
     Raises:
-        ToolError: If problem is not found, requires LeetCode Premium, or network fails.
+        ToolError: If problem is not found, requires LeetCode Premium credentials, or network fails.
     """
     logger.info("executing_get_problem", problem_query=problem_query)
     try:

@@ -10,7 +10,7 @@ class ProblemNotFoundError(LeetCodeError):
 
 
 class PremiumProblemError(LeetCodeError):
-    """Raised when a problem requires LeetCode Premium subscription to view."""
+    """Raised when a LeetCode Premium problem cannot be fetched due to missing/expired auth or subscription."""
 
 
 class LeetCodeNetworkError(LeetCodeError):

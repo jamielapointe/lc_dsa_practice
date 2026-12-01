@@ -1,6 +1,10 @@
 """LeetCode MCP package."""
 
-from leetcode_mcp.client import LeetCodeClient, configure_logging
+from leetcode_mcp.client import (
+    LeetCodeClient,
+    configure_logging,
+    resolve_leetcode_credentials,
+)
 from leetcode_mcp.exceptions import (
     LeetCodeError,
     LeetCodeNetworkError,
@@ -27,5 +31,6 @@ __all__ = [
     "configure_logging",
     "get_problem",
     "main",
+    "resolve_leetcode_credentials",
     "server",
 ]
