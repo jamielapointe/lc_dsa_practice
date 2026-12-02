@@ -39,7 +39,7 @@ jobs:
           SKIP: no-commit-to-branch
         run: pixi run pre-commit --show-diff-on-failure
 
-      - name: Run dependency and vulnerability audit
+      - name: Run Python and Cargo dependency and vulnerability audit
         run: pixi run audit
 
       - name: Check Marimo notebooks
@@ -95,6 +95,10 @@ jobs:
           - macos-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_MAXSIZE: "500M"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,14 +111,29 @@ jobs:
           pixi-version: v0.85.0
           cache: true
 
+      - name: Cache compiler artifacts (ccache)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/.ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-release-${{ hashFiles('pixi.lock', 'CMakeLists.txt', 'CMakePresets.json', 'cmake/**') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-release-
+
       - name: Configure, build, and test (release)
         run: pixi run cpp-release
+
+      - name: Verify systems C++23 -fno-exceptions -fno-rtti gate
+        run: pixi run cpp-systems-no-rtti
 
   cpp-coverage:
     name: C++ Coverage (ubuntu-latest)
     needs: lint-and-hygiene
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_MAXSIZE: "500M"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,6 +145,14 @@ jobs:
         with:
           pixi-version: v0.85.0
           cache: true
+
+      - name: Cache compiler artifacts (ccache)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/.ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-coverage-${{ hashFiles('pixi.lock', 'CMakeLists.txt', 'CMakePresets.json', 'cmake/**') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-coverage-
 
       - name: Build, test, and enforce C++ line coverage (>= 85%)
         run: pixi run cov-cpp
@@ -142,6 +169,10 @@ jobs:
           - tsan
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_MAXSIZE: "500M"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -153,6 +184,14 @@ jobs:
         with:
           pixi-version: v0.85.0
           cache: true
+
+      - name: Cache compiler artifacts (ccache)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/.ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ hashFiles('pixi.lock', 'CMakeLists.txt', 'CMakePresets.json', 'cmake/**') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-
 
       - name: Run ${{ matrix.preset }} workflow
         env:
@@ -170,7 +209,7 @@ jobs:
           - ubuntu-24.04-arm
           - macos-latest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,8 +222,31 @@ jobs:
           pixi-version: v0.85.0
           cache: true
 
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            build/cargo
+          key: cargo-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'pixi.lock') }}
+          restore-keys: |
+            cargo-test-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Miri toolchain and sysroot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/miri
+          key: miri-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci/run_miri.py', 'pixi.lock') }}
+          restore-keys: |
+            miri-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Run Rust test suite
         run: pixi run test-rust
+
+      - name: Run Miri unsafe verification on systems crate
+        run: pixi run miri-systems
 
   rust-coverage:
     name: Rust Coverage (ubuntu-latest)
@@ -202,6 +264,18 @@ jobs:
         with:
           pixi-version: v0.85.0
           cache: true
+
+      - name: Cache Cargo registry and coverage artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            build/cargo
+          key: cargo-cov-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'pixi.lock') }}
+          restore-keys: |
+            cargo-cov-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build, test, and enforce Rust line coverage (>= 85%)
         run: pixi run cov-rust --lcov --output-path lcov.info
@@ -224,6 +298,10 @@ jobs:
           - macos-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_MAXSIZE: "500M"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -235,6 +313,14 @@ jobs:
         with:
           pixi-version: v0.85.0
           cache: true
+
+      - name: Cache compiler artifacts (ccache)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/.ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-crubit-${{ hashFiles('pixi.lock', 'CMakeLists.txt', 'CMakePresets.json', 'cmake/**') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-crubit-
 
       - name: Cache Crubit toolchain
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

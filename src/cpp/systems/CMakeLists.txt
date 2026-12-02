@@ -44,6 +44,11 @@ function(systems_add_library name)
         PRIVATE project_options project_warnings project_sanitizers project_architecture
         PUBLIC common::common ${ARG_LIBS}
     )
+    target_compile_options(
+        ${name}
+        INTERFACE
+            "$<BUILD_INTERFACE:$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,${name}_verify_interface_header_sets>:$<TARGET_PROPERTY:project_warnings,INTERFACE_COMPILE_OPTIONS>>>"
+    )
 
     # Systems headers are header-heavy templates; make clang-tidy analyze them as well as the .cpp
     # files (the repo-wide .clang-tidy deliberately sets no header filter).
@@ -84,6 +89,11 @@ target_sources(
 )
 target_compile_features(systems_platform INTERFACE cxx_std_23)
 target_link_libraries(systems_platform INTERFACE common::common)
+target_compile_options(
+    systems_platform
+    INTERFACE
+        "$<BUILD_INTERFACE:$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,systems_platform_verify_interface_header_sets>:$<TARGET_PROPERTY:project_warnings,INTERFACE_COMPILE_OPTIONS>>>"
+)
 if(SYSTEMS_POSIX_SUPPORTED)
     target_compile_definitions(systems_platform INTERFACE SYSTEMS_POSIX_SUPPORTED=1)
 endif()

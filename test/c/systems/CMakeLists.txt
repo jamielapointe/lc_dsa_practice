@@ -43,67 +43,69 @@ function(add_project_c_test test_target)
 endfunction()
 
 # GoogleTest suites (C++ test runner linking extern "C" C systems headers & systems::test_support)
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bounded_fifo_c_test.cpp")
-    add_project_test(
-        bounded_fifo_c_test
-        SOURCES bounded_fifo_c_test.cpp
-        LIBS systems_c::bounded_fifo systems::test_support
-        LABELS "systems"
-    )
-endif()
+if(ENABLE_EXCEPTIONS AND ENABLE_RTTI)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bounded_fifo_c_test.cpp")
+        add_project_test(
+            bounded_fifo_c_test
+            SOURCES bounded_fifo_c_test.cpp
+            LIBS systems_c::bounded_fifo systems::test_support
+            LABELS "systems"
+        )
+    endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/shm_pubsub_c_test.cpp")
-    add_project_test(
-        shm_pubsub_c_test
-        SOURCES shm_pubsub_c_test.cpp
-        LIBS systems_c::shm_pubsub systems::test_support
-        LABELS "systems;multiprocess;fault"
-    )
-endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/shm_pubsub_c_test.cpp")
+        add_project_test(
+            shm_pubsub_c_test
+            SOURCES shm_pubsub_c_test.cpp
+            LIBS systems_c::shm_pubsub systems::test_support
+            LABELS "systems;multiprocess;fault"
+        )
+    endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/process_rendezvous_c_test.cpp")
-    add_project_test(
-        process_rendezvous_c_test
-        SOURCES process_rendezvous_c_test.cpp
-        LIBS systems_c::process_rendezvous systems::test_support
-        LABELS "systems;multiprocess;fault"
-    )
-endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/process_rendezvous_c_test.cpp")
+        add_project_test(
+            process_rendezvous_c_test
+            SOURCES process_rendezvous_c_test.cpp
+            LIBS systems_c::process_rendezvous systems::test_support
+            LABELS "systems;multiprocess;fault"
+        )
+    endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bitmap_flip_c_test.cpp")
-    add_project_test(
-        bitmap_flip_c_test
-        SOURCES bitmap_flip_c_test.cpp
-        LIBS systems_c::bitmap_flip systems::test_support
-        LABELS "systems"
-    )
-endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bitmap_flip_c_test.cpp")
+        add_project_test(
+            bitmap_flip_c_test
+            SOURCES bitmap_flip_c_test.cpp
+            LIBS systems_c::bitmap_flip systems::test_support
+            LABELS "systems"
+        )
+    endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/huffman_tree_c_test.cpp")
-    add_project_test(
-        huffman_tree_c_test
-        SOURCES huffman_tree_c_test.cpp
-        LIBS systems_c::huffman_tree systems::test_support
-        LABELS "systems"
-    )
-endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/huffman_tree_c_test.cpp")
+        add_project_test(
+            huffman_tree_c_test
+            SOURCES huffman_tree_c_test.cpp
+            LIBS systems_c::huffman_tree systems::test_support
+            LABELS "systems"
+        )
+    endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bit_pattern_c_test.cpp")
-    add_project_test(
-        bit_pattern_c_test
-        SOURCES bit_pattern_c_test.cpp
-        LIBS systems_c::bit_pattern systems::test_support
-        LABELS "systems"
-    )
-endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bit_pattern_c_test.cpp")
+        add_project_test(
+            bit_pattern_c_test
+            SOURCES bit_pattern_c_test.cpp
+            LIBS systems_c::bit_pattern systems::test_support
+            LABELS "systems"
+        )
+    endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/priority_scheduler_c_test.cpp")
-    add_project_test(
-        priority_scheduler_c_test
-        SOURCES priority_scheduler_c_test.cpp
-        LIBS systems_c::priority_scheduler systems::test_support
-        LABELS "systems"
-    )
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/priority_scheduler_c_test.cpp")
+        add_project_test(
+            priority_scheduler_c_test
+            SOURCES priority_scheduler_c_test.cpp
+            LIBS systems_c::priority_scheduler systems::test_support
+            LABELS "systems"
+        )
+    endif()
 endif()
 
 # Pure-C23 test target: compiled strictly with C compiler under -std=c23, zero C++ linkage

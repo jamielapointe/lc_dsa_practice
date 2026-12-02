@@ -1,0 +1,606 @@
+"""Regression test suite for GitHub Actions Continuous Integration workflow (.github/workflows/ci.yml).
+
+Verifies that `.github/workflows/ci.yml` preserves repository ruleset, supply-chain,
+cache-isolation, and verification-gate invariants:
+- Expands to the exact 17 required check-run names enforced on `main` (ruleset 24262696).
+- Enforces `permissions: contents: read`, `persist-credentials: false`, and 40-char
+  commit SHA pinning (with version comments) on every `uses:` directive.
+- Isolates `build/.ccache`, `build/cargo`, and `build/miri` cache keys and `restore-keys`
+  by runner OS, architecture, and build/instrumentation flavor to prevent cache poisoning.
+- Wires `pixi run audit`, `pixi run cpp-systems-no-rtti`, and `pixi run miri-systems`
+  while keeping benchmarks strictly local-only.
+"""
+
+import itertools
+import re
+from pathlib import Path
+from typing import cast
+
+import pytest
+import yaml
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+
+EXPECTED_CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+SHA_PINNED_USES_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
+USES_COMMENT_LINE_RE = re.compile(
+    r"^\s*(?:-\s*)?uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}\s+#\s+\S+"
+)
+MATRIX_VAR_RE = re.compile(r"\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}")
+
+EXPECTED_CHECK_RUN_CONTEXTS = frozenset({
+    "Lint & Hygiene",
+    "Python Tests (ubuntu-latest)",
+    "Python Tests (ubuntu-24.04-arm)",
+    "Python Tests (macos-latest)",
+    "C++ Tests (ubuntu-latest)",
+    "C++ Tests (ubuntu-24.04-arm)",
+    "C++ Tests (macos-latest)",
+    "C++ Coverage (ubuntu-latest)",
+    "Sanitizers (asan)",
+    "Sanitizers (ubsan)",
+    "Sanitizers (tsan)",
+    "Rust Tests (ubuntu-latest)",
+    "Rust Tests (ubuntu-24.04-arm)",
+    "Rust Tests (macos-latest)",
+    "Rust Coverage (ubuntu-latest)",
+    "Crubit Interop (ubuntu-latest)",
+    "Crubit Interop (macos-latest)",
+})
+
+EXPECTED_CCACHE_FLAVORS: dict[str, tuple[str, ...]] = {
+    "cpp-tests": ("release",),
+    "cpp-coverage": ("coverage",),
+    "sanitizers": ("asan", "ubsan", "tsan"),
+    "crubit-interop": ("crubit",),
+}
+EXPECTED_CCACHE_HASH_GLOB = (
+    "hashFiles('pixi.lock', 'CMakeLists.txt', 'CMakePresets.json', 'cmake/**')"
+)
+EXPECTED_CARGO_PATHS = (
+    "~/.cargo/registry/index",
+    "~/.cargo/registry/cache",
+    "~/.cargo/git/db",
+    "build/cargo",
+)
+
+
+def _as_str_dict(value: object, context: str) -> dict[str, object]:
+    """Validates and narrows an arbitrary YAML value to a string-keyed mapping.
+
+    Args:
+        value: Deserialized YAML object to inspect.
+        context: Human-readable location label for error reporting.
+
+    Returns:
+        Dictionary with string keys.
+
+    Raises:
+        ValueError: If `value` is not a mapping with string keys.
+    """
+    if not isinstance(value, dict):
+        msg = f"{context} must be a YAML mapping"
+        raise ValueError(msg)
+    raw = cast("dict[object, object]", value)
+    result: dict[str, object] = {}
+    for key, item in raw.items():
+        if not isinstance(key, str):
+            msg = f"{context} contains non-string key {key!r}"
+            raise ValueError(msg)
+        result[key] = item
+    return result
+
+
+def _load_workflow(raw_yaml: str) -> dict[str, object]:
+    """Parses a GitHub Actions workflow YAML string into a normalized mapping.
+
+    Normalizes PyYAML's YAML-1.1 boolean `True` key for unquoted `on:` blocks to `"on"`.
+
+    Args:
+        raw_yaml: Raw UTF-8 workflow YAML text.
+
+    Returns:
+        Top-level workflow dictionary with string keys.
+
+    Raises:
+        ValueError: If the YAML root is not a mapping.
+    """
+    parsed: object = yaml.safe_load(raw_yaml)
+    if not isinstance(parsed, dict):
+        msg = "Workflow YAML must deserialize to a mapping"
+        raise ValueError(msg)
+    raw_map = cast("dict[object, object]", parsed)
+    normalized: dict[str, object] = {}
+    for key, value in raw_map.items():
+        str_key = "on" if key is True else key
+        if not isinstance(str_key, str):
+            msg = f"Unexpected non-string workflow key: {key!r}"
+            raise ValueError(msg)
+        normalized[str_key] = value
+    return normalized
+
+
+def _get_jobs(workflow: dict[str, object]) -> dict[str, dict[str, object]]:
+    """Extracts typed job mappings from a parsed workflow.
+
+    Args:
+        workflow: Parsed top-level workflow mapping.
+
+    Returns:
+        Mapping from job ID to its configuration dictionary.
+    """
+    raw_jobs = _as_str_dict(workflow.get("jobs"), "workflow.jobs")
+    return {
+        job_id: _as_str_dict(job_cfg, f"jobs.{job_id}")
+        for job_id, job_cfg in raw_jobs.items()
+    }
+
+
+def _get_steps(job: dict[str, object], job_id: str) -> list[dict[str, object]]:
+    """Extracts the ordered list of step mappings for a workflow job.
+
+    Args:
+        job: Job configuration mapping.
+        job_id: Job identifier used in error messages.
+
+    Returns:
+        Ordered list of step dictionaries.
+
+    Raises:
+        ValueError: If `steps` is not a non-empty list of mappings.
+    """
+    raw_steps = job.get("steps")
+    if not isinstance(raw_steps, list) or not raw_steps:
+        msg = f"jobs.{job_id}.steps must be a non-empty list"
+        raise ValueError(msg)
+    items = cast("list[object]", raw_steps)
+    return [
+        _as_str_dict(step, f"jobs.{job_id}.steps[{idx}]")
+        for idx, step in enumerate(items)
+    ]
+
+
+def _matrix_combinations(job: dict[str, object], job_id: str) -> list[dict[str, str]]:
+    """Expands a job's `strategy.matrix` into concrete variable bindings.
+
+    Args:
+        job: Job configuration mapping.
+        job_id: Job identifier for diagnostics.
+
+    Returns:
+        List of matrix binding dictionaries (`[{}]` when the job has no matrix).
+
+    Raises:
+        ValueError: If matrix dimensions are malformed.
+    """
+    strategy_obj = job.get("strategy")
+    if strategy_obj is None:
+        return [{}]
+    strategy = _as_str_dict(strategy_obj, f"jobs.{job_id}.strategy")
+    matrix_obj = strategy.get("matrix")
+    if matrix_obj is None:
+        return [{}]
+    matrix = _as_str_dict(matrix_obj, f"jobs.{job_id}.strategy.matrix")
+
+    keys: list[str] = []
+    value_lists: list[list[str]] = []
+    for dim_name, dim_vals in matrix.items():
+        if dim_name in {"include", "exclude"}:
+            msg = f"Unsupported matrix modifier {dim_name!r} in jobs.{job_id}"
+            raise ValueError(msg)
+        if not isinstance(dim_vals, list) or not dim_vals:
+            msg = f"jobs.{job_id}.strategy.matrix.{dim_name} must be a non-empty list"
+            raise ValueError(msg)
+        typed_vals = [str(item) for item in cast("list[object]", dim_vals)]
+        keys.append(dim_name)
+        value_lists.append(typed_vals)
+
+    return [
+        dict(zip(keys, combo, strict=True)) for combo in itertools.product(*value_lists)
+    ]
+
+
+def _substitute_matrix_vars(template: str, combo: dict[str, str]) -> str:
+    """Substitutes `${{ matrix.<key> }}` placeholders using a matrix combination.
+
+    Args:
+        template: Raw GitHub Actions string expression.
+        combo: Active matrix key/value bindings.
+
+    Returns:
+        String with matrix variables resolved.
+    """
+    return MATRIX_VAR_RE.sub(lambda match: combo[match.group(1)], template)
+
+
+def expand_check_run_names(workflow: dict[str, object]) -> list[str]:
+    """Expands all workflow jobs and matrices into GitHub check-run display names.
+
+    Args:
+        workflow: Parsed top-level workflow mapping.
+
+    Returns:
+        Ordered list of expanded check-run names emitted by the workflow.
+
+    Raises:
+        ValueError: If any job omits an explicit string `name`.
+    """
+    names: list[str] = []
+    for job_id, job in _get_jobs(workflow).items():
+        raw_name = job.get("name")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            msg = f"jobs.{job_id} must declare a non-empty string 'name'"
+            raise ValueError(msg)
+        names.extend(
+            _substitute_matrix_vars(raw_name, combo)
+            for combo in _matrix_combinations(job, job_id)
+        )
+    return names
+
+
+def validate_uses_pinning(raw_yaml: str, workflow: dict[str, object]) -> None:
+    """Verifies every `uses:` action is 40-char SHA-pinned with a version comment.
+
+    Args:
+        raw_yaml: Raw workflow YAML text (used to inspect trailing `# vX.Y.Z` comments).
+        workflow: Parsed top-level workflow mapping.
+
+    Raises:
+        ValueError: If any `uses:` target lacks a 40-char commit SHA or version comment.
+    """
+    for line_no, line in enumerate(raw_yaml.splitlines(), start=1):
+        stripped = line.lstrip()
+        if stripped.startswith(("uses:", "- uses:")) and not USES_COMMENT_LINE_RE.match(
+            line
+        ):
+            msg = (
+                f"Line {line_no} must pin 'uses:' to a 40-char SHA with '# <version>': "
+                f"{line.strip()!r}"
+            )
+            raise ValueError(msg)
+
+    for job_id, job in _get_jobs(workflow).items():
+        for step in _get_steps(job, job_id):
+            uses = step.get("uses")
+            if uses is None:
+                continue
+            if not isinstance(uses, str) or not SHA_PINNED_USES_RE.match(uses):
+                msg = f"jobs.{job_id} step {step.get('name')!r} has unpinned uses={uses!r}"
+                raise ValueError(msg)
+
+
+def _multiline_items(raw_value: object) -> tuple[str, ...]:
+    """Splits a scalar or newline-delimited YAML string into non-empty lines.
+
+    Args:
+        raw_value: String value from a `path` or `restore-keys` field.
+
+    Returns:
+        Tuple of stripped non-empty lines.
+
+    Raises:
+        ValueError: If `raw_value` is not a non-empty string.
+    """
+    if not isinstance(raw_value, str) or not raw_value.strip():
+        msg = f"Expected non-empty string, got {raw_value!r}"
+        raise ValueError(msg)
+    return tuple(line.strip() for line in raw_value.splitlines() if line.strip())
+
+
+def _cache_steps_for_job(
+    job: dict[str, object],
+    job_id: str,
+) -> list[dict[str, object]]:
+    """Returns `with` mappings for all `actions/cache` steps in a job.
+
+    Args:
+        job: Job configuration mapping.
+        job_id: Job identifier for error messages.
+
+    Returns:
+        List of `with` input dictionaries for every cache step in `job`.
+
+    Raises:
+        ValueError: If an `actions/cache` step uses a mismatched SHA or lacks `with`.
+    """
+    cache_inputs: list[dict[str, object]] = []
+    for step in _get_steps(job, job_id):
+        uses = step.get("uses")
+        if isinstance(uses, str) and uses.startswith("actions/cache@"):
+            if uses != EXPECTED_CACHE_ACTION:
+                msg = (
+                    f"jobs.{job_id} must pin actions/cache to {EXPECTED_CACHE_ACTION}, "
+                    f"got {uses!r}"
+                )
+                raise ValueError(msg)
+            cache_inputs.append(
+                _as_str_dict(step.get("with"), f"jobs.{job_id} cache step with")
+            )
+    return cache_inputs
+
+
+def validate_cache_isolation(workflow: dict[str, object]) -> None:
+    """Validates `ccache`, `cargo`, and `miri` cache-key and restore-key isolation.
+
+    Args:
+        workflow: Parsed top-level workflow mapping.
+
+    Raises:
+        ValueError: If any cache omits flavor scoping or risks cross-job poisoning.
+    """
+    jobs = _get_jobs(workflow)
+    seen_restore_prefixes: dict[str, str] = {}
+
+    for job_id, expected_flavors in EXPECTED_CCACHE_FLAVORS.items():
+        job = jobs[job_id]
+        env = _as_str_dict(job.get("env"), f"jobs.{job_id}.env")
+        if (
+            env.get("CCACHE_BASEDIR") != "${{ github.workspace }}"
+            or env.get("CCACHE_NOHASHDIR") != "true"
+            or env.get("CCACHE_MAXSIZE") != "500M"
+        ):
+            msg = f"jobs.{job_id}.env missing required hermetic CCACHE_* settings: {env!r}"
+            raise ValueError(msg)
+
+        ccache_matches = [
+            cfg
+            for cfg in _cache_steps_for_job(job, job_id)
+            if _multiline_items(cfg.get("path")) == ("build/.ccache",)
+        ]
+        if len(ccache_matches) != 1:
+            msg = f"jobs.{job_id} must define exactly one build/.ccache cache step"
+            raise ValueError(msg)
+        ccache_cfg = ccache_matches[0]
+        raw_key = str(ccache_cfg.get("key", ""))
+        raw_restore = _multiline_items(ccache_cfg.get("restore-keys"))
+
+        combos = _matrix_combinations(job, job_id)
+        resolved_prefixes: list[str] = []
+        for combo in combos:
+            resolved_key = _substitute_matrix_vars(raw_key, combo)
+            if EXPECTED_CCACHE_HASH_GLOB not in resolved_key:
+                msg = f"jobs.{job_id} ccache key missing {EXPECTED_CCACHE_HASH_GLOB}"
+                raise ValueError(msg)
+            for restore_entry in raw_restore:
+                resolved_restore = _substitute_matrix_vars(restore_entry, combo)
+                if not resolved_key.startswith(resolved_restore):
+                    msg = (
+                        f"jobs.{job_id} ccache key {resolved_key!r} does not start "
+                        f"with restore-key {resolved_restore!r}"
+                    )
+                    raise ValueError(msg)
+                resolved_prefixes.append(resolved_restore)
+
+        expected_prefix_set = {
+            f"ccache-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-{flavor}-"
+            for flavor in expected_flavors
+        }
+        if set(resolved_prefixes) != expected_prefix_set:
+            msg = (
+                f"jobs.{job_id} ccache restore-keys {set(resolved_prefixes)!r} != "
+                f"expected {expected_prefix_set!r}"
+            )
+            raise ValueError(msg)
+
+        for prefix in expected_prefix_set:
+            owner = seen_restore_prefixes.get(prefix)
+            if owner is not None and owner != job_id:
+                msg = f"Duplicate ccache prefix {prefix!r} between {owner} and {job_id}"
+                raise ValueError(msg)
+            seen_restore_prefixes[prefix] = job_id
+
+    _validate_rust_and_miri_caches(jobs)
+
+
+def _validate_rust_and_miri_caches(jobs: dict[str, dict[str, object]]) -> None:
+    """Verifies distinct Cargo caches (`rust-tests` vs `rust-coverage`) and Miri cache.
+
+    Args:
+        jobs: Mapping of all workflow jobs.
+
+    Raises:
+        ValueError: If Cargo or Miri cache configurations allow cross-flavor poisoning.
+    """
+    rust_test_caches = _cache_steps_for_job(jobs["rust-tests"], "rust-tests")
+    rust_cov_caches = _cache_steps_for_job(jobs["rust-coverage"], "rust-coverage")
+
+    cargo_test_cfgs = [
+        cfg
+        for cfg in rust_test_caches
+        if _multiline_items(cfg.get("path")) == EXPECTED_CARGO_PATHS
+    ]
+    cargo_cov_cfgs = [
+        cfg
+        for cfg in rust_cov_caches
+        if _multiline_items(cfg.get("path")) == EXPECTED_CARGO_PATHS
+    ]
+    if len(cargo_test_cfgs) != 1 or len(cargo_cov_cfgs) != 1:
+        msg = "Both rust-tests and rust-coverage must cache EXPECTED_CARGO_PATHS once"
+        raise ValueError(msg)
+
+    test_key = str(cargo_test_cfgs[0].get("key", ""))
+    cov_key = str(cargo_cov_cfgs[0].get("key", ""))
+    expected_test_prefix = "cargo-test-${{ runner.os }}-${{ runner.arch }}-"
+    expected_cov_prefix = "cargo-cov-${{ runner.os }}-${{ runner.arch }}-"
+    expected_cargo_hash = "hashFiles('Cargo.lock', '**/Cargo.toml', 'pixi.lock')"
+
+    if not test_key.startswith(expected_test_prefix) or _multiline_items(
+        cargo_test_cfgs[0].get("restore-keys")
+    ) != (expected_test_prefix,):
+        msg = f"rust-tests Cargo cache must isolate under {expected_test_prefix!r}"
+        raise ValueError(msg)
+    if not cov_key.startswith(expected_cov_prefix) or _multiline_items(
+        cargo_cov_cfgs[0].get("restore-keys")
+    ) != (expected_cov_prefix,):
+        msg = f"rust-coverage Cargo cache must isolate under {expected_cov_prefix!r}"
+        raise ValueError(msg)
+    if expected_cargo_hash not in test_key or expected_cargo_hash not in cov_key:
+        msg = f"Cargo cache keys must hash {expected_cargo_hash}"
+        raise ValueError(msg)
+
+    _validate_miri_cache(rust_test_caches)
+
+
+def _validate_miri_cache(rust_test_caches: list[dict[str, object]]) -> None:
+    """Verifies the dedicated `build/miri` toolchain and sysroot cache step.
+
+    Args:
+        rust_test_caches: Cache step `with` inputs defined on `rust-tests`.
+
+    Raises:
+        ValueError: If `build/miri` cache step is missing or misconfigured.
+    """
+    miri_cfgs = [
+        cfg
+        for cfg in rust_test_caches
+        if _multiline_items(cfg.get("path")) == ("build/miri",)
+    ]
+    if len(miri_cfgs) != 1:
+        msg = "rust-tests must define a dedicated path='build/miri' cache step"
+        raise ValueError(msg)
+
+    miri_key = str(miri_cfgs[0].get("key", ""))
+    miri_restore = _multiline_items(miri_cfgs[0].get("restore-keys"))
+    expected_miri_prefix = "miri-${{ runner.os }}-${{ runner.arch }}-"
+    expected_miri_hash = "hashFiles('scripts/ci/run_miri.py', 'pixi.lock')"
+    if (
+        not miri_key.startswith(expected_miri_prefix)
+        or expected_miri_hash not in miri_key
+        or miri_restore != (expected_miri_prefix,)
+    ):
+        msg = f"Invalid Miri cache configuration: key={miri_key!r}, restore={miri_restore!r}"
+        raise ValueError(msg)
+
+
+@pytest.mark.unit
+class TestContinuousIntegrationWorkflow:
+    """Verifies live `.github/workflows/ci.yml` structure, caches, and gates."""
+
+    def test_preserves_exact_17_required_check_run_contexts(self) -> None:
+        """Verify ci.yml emits the exact 17 check-run names required on main."""
+        raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+        workflow = _load_workflow(raw_yaml)
+        expanded = expand_check_run_names(workflow)
+
+        assert len(expanded) == 17, (
+            f"Expected 17 check runs, got {len(expanded)}: {expanded}"
+        )
+        assert len(set(expanded)) == 17, f"Duplicate check-run names: {expanded}"
+        assert frozenset(expanded) == EXPECTED_CHECK_RUN_CONTEXTS
+
+    def test_enforces_least_privilege_and_sha_pinned_actions(self) -> None:
+        """Verify contents:read permissions, persist-credentials:false, and SHA pins."""
+        raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+        workflow = _load_workflow(raw_yaml)
+
+        permissions = _as_str_dict(workflow.get("permissions"), "workflow.permissions")
+        assert permissions == {"contents": "read"}
+
+        validate_uses_pinning(raw_yaml, workflow)
+
+        for job_id, job in _get_jobs(workflow).items():
+            for step in _get_steps(job, job_id):
+                uses = step.get("uses")
+                if isinstance(uses, str) and uses.startswith("actions/checkout@"):
+                    with_cfg = _as_str_dict(
+                        step.get("with"),
+                        f"jobs.{job_id} checkout with",
+                    )
+                    assert with_cfg.get("persist-credentials") is False, (
+                        f"jobs.{job_id} checkout must set persist-credentials: false"
+                    )
+
+    def test_isolates_ccache_cargo_and_miri_caches_by_flavor(self) -> None:
+        """Verify ccache, Cargo, and Miri caches cannot poison across flavors."""
+        raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+        workflow = _load_workflow(raw_yaml)
+        validate_cache_isolation(workflow)
+
+    def test_wires_no_rtti_miri_and_cargo_audit_gates_without_benchmarks(self) -> None:
+        """Verify new Issue #106 gates run in CI while benchmarks stay local-only."""
+        raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+        workflow = _load_workflow(raw_yaml)
+        jobs = _get_jobs(workflow)
+
+        lint_steps = {
+            str(step.get("name")): str(step.get("run", "")).strip()
+            for step in _get_steps(jobs["lint-and-hygiene"], "lint-and-hygiene")
+            if "run" in step
+        }
+        assert (
+            lint_steps.get("Run Python and Cargo dependency and vulnerability audit")
+            == "pixi run audit"
+        )
+
+        cpp_steps = {
+            str(step.get("name")): str(step.get("run", "")).strip()
+            for step in _get_steps(jobs["cpp-tests"], "cpp-tests")
+            if "run" in step
+        }
+        assert (
+            cpp_steps.get("Configure, build, and test (release)")
+            == "pixi run cpp-release"
+        )
+        assert (
+            cpp_steps.get("Verify systems C++23 -fno-exceptions -fno-rtti gate")
+            == "pixi run cpp-systems-no-rtti"
+        )
+
+        rust_steps = {
+            str(step.get("name")): str(step.get("run", "")).strip()
+            for step in _get_steps(jobs["rust-tests"], "rust-tests")
+            if "run" in step
+        }
+        assert rust_steps.get("Run Rust test suite") == "pixi run test-rust"
+        assert (
+            rust_steps.get("Run Miri unsafe verification on systems crate")
+            == "pixi run miri-systems"
+        )
+
+        assert "cpp-benchmark" not in raw_yaml
+        assert "BUILD_BENCHMARKS" not in raw_yaml
+        assert "build/miri-target" not in raw_yaml
+
+
+@pytest.mark.unit
+class TestWorkflowValidatorBoundaryCases:
+    """Unit tests exercising failure modes of the CI workflow validators."""
+
+    def test_rejects_tag_pinned_uses_directive(self) -> None:
+        """Reject mutable tag references such as `actions/cache@v6.1.0`."""
+        bad_yaml = (
+            "name: CI\n"
+            "on: [push]\n"
+            "jobs:\n"
+            "  lint:\n"
+            "    name: Lint\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - name: Cache\n"
+            "        uses: actions/cache@v6.1.0\n"
+        )
+        workflow = _load_workflow(bad_yaml)
+        with pytest.raises(ValueError, match="40-char SHA"):
+            validate_uses_pinning(bad_yaml, workflow)
+
+    def test_rejects_cross_flavor_ccache_restore_key(self) -> None:
+        """Reject broad `ccache-os-arch-` restore-keys that mix sanitizer flavors."""
+        raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8").replace(
+            "ccache-${{ runner.os }}-${{ runner.arch }}-release-",
+            "ccache-${{ runner.os }}-${{ runner.arch }}-",
+        )
+        workflow = _load_workflow(raw_yaml)
+        with pytest.raises(ValueError, match="ccache restore-keys"):
+            validate_cache_isolation(workflow)
+
+    def test_rejects_shared_cargo_cache_prefix_with_coverage(self) -> None:
+        """Reject sharing `cargo-test-` prefix between rust-tests and rust-coverage."""
+        raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8").replace(
+            "cargo-cov-${{ runner.os }}-${{ runner.arch }}-",
+            "cargo-test-${{ runner.os }}-${{ runner.arch }}-",
+        )
+        workflow = _load_workflow(raw_yaml)
+        with pytest.raises(ValueError, match="rust-coverage Cargo cache"):
+            validate_cache_isolation(workflow)

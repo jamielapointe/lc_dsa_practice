@@ -57,6 +57,7 @@ pixi run test                 # C++, Python, and Rust suites
 pixi run test-cpp             # cmake --workflow --preset dev-debug (ASan + UBSan + clang-tidy)
 pixi run test-python          # pytest 9+ with hypothesis and pytest-randomly (live-network tests deselected)
 pixi run test-rust            # cargo test --workspace --all-targets
+pixi run miri-systems         # hermetic Miri strict-provenance verification on the Rust systems crate
 pixi run clippy               # cargo clippy --all-targets -- -D warnings
 pixi run cov-rust             # cargo-llvm-cov line coverage, gate >= 85%
 
@@ -64,6 +65,7 @@ pixi run cov-rust             # cargo-llvm-cov line coverage, gate >= 85%
 pixi run cpp-debug            # configure, build, test (dev-debug: ASan + UBSan + clang-tidy)
 pixi run cpp-ci-debug         # CI debug workflow (ci-debug: ASan + UBSan + clang-tidy)
 pixi run cpp-release          # dev-release (IPO + SPDX 3.0.1 SBOM)
+pixi run cpp-systems-no-rtti  # systems-no-rtti (-fno-exceptions -fno-rtti on common, systems & examples)
 pixi run cpp-asan             # AddressSanitizer
 pixi run cpp-ubsan            # UndefinedBehaviorSanitizer
 pixi run cpp-tsan             # ThreadSanitizer
@@ -95,7 +97,7 @@ pixi run format-toml-check    # tombi format --check
 pixi run format-cmake         # gersemi -i
 pixi run format-cpp           # clang-format via the CMake `format` target
 pixi run typecheck            # basedpyright (strict) && ty check
-pixi run audit                # deptry && pip-audit
+pixi run audit                # deptry, pip-audit, and Cargo supply-chain audit (workspace + interop)
 pixi run notebook-check       # marimo check --strict on notebooks/
 pixi run lint-md              # rumdl
 pixi run pre-commit           # prek over the whole tree
@@ -133,14 +135,14 @@ pixi run pre-commit           # prek over the whole tree
 │   └── systems/                                    # requirements specs for systems problems
 ├── scripts/
 │   ├── benchmarks/                                 # cyclopts + structlog + polars + arviz-stats Bayesian BEST scripts
-│   ├── ci/                                         # coverage gate and systems traceability check
+│   ├── ci/                                         # coverage gate, systems traceability, Cargo audit, and hermetic Miri runner
 │   ├── crubit/                                     # hermetic Crubit bootstrapper and rs_bindings_from_cc wrapper
 │   └── examples/                                   # multi-process and Crubit example runners and log verifiers
 ├── .agents/
 │   ├── rules/                                      # scoped Antigravity rules (.agents/rules/*.md)
 │   ├── plugins/{leetcode,nebius,systems}/          # track & interview-prep plugins and skills
 │   └── skills/{optimization-loop,rust-systems-tdd-coach}/ # workspace skills & references
-└── .github/workflows/             # ci, scorecard
+└── .github/workflows/             # ci (17 required check runs + isolated ccache/Cargo/Miri/Crubit caches), scorecard
 ```
 
 ## Adding a LeetCode problem
@@ -209,14 +211,16 @@ Nebius AI cloud / GPUaaS infrastructure engineering and live coding interview pr
 ## Quality gates
 
 - **C++23 & ISO C23**: CMake 4.5+ (`CMD_NON_TARGET_DIRECTIVE`, `FILE_SET HEADERS`/`SOURCES`, CPS `PACKAGE_INFO`, SPDX 3.0.1 `SBOM`), LLVM/Clang 23.1.5+,
-  clang-format (Google), clang-tidy (`WarningsAsErrors: "*"`), pure `-std=c23` ABI/feature checks (`systems_c23_test`), ASan, UBSan, TSan, 85% line coverage.
+  clang-format (Google), clang-tidy (`WarningsAsErrors: "*"`), pure `-std=c23` ABI/feature checks (`systems_c23_test`), `-fno-exceptions -fno-rtti` systems
+  gate (`cpp-systems-no-rtti`), ASan, UBSan, TSan, 85% line coverage.
 - **Rust**: Rust 1.100+ (Edition 2024, `resolver = "3"`), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (`unsafe_op_in_unsafe_fn` and
-  `undocumented_unsafe_blocks` denied), `cargo test --workspace`, 85% line coverage (`cov-rust`), and bidirectional Crubit interop (`test-interop`,
-  `interop-release`, `clippy-interop`).
+  `undocumented_unsafe_blocks` denied), `cargo test --workspace`, strict-provenance Miri verification on `systems` (`miri-systems`), Cargo supply-chain audit
+  (`audit`), 85% line coverage (`cov-rust`), and bidirectional Crubit interop (`test-interop`, `interop-release`, `clippy-interop`).
 - **Python**: Python 3.15 (`PEP 649` native annotations, `TID251` bans `from __future__ import annotations`), ruff (23 families, 88 cols, double quotes,
   `RUF201` full rule names), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`) with 85% coverage on `src/python/leet_code`,
   `leetcode_mcp`, and `nebius_prep`, `deptry` + `pip-audit` (`audit`), and reactive Marimo (`notebook-check`).
-- **Repo**: gersemi, tombi (`format-toml-check`), prek, rumdl, gitleaks, actionlint, zizmor, Renovate config validation.
+- **Repo & CI**: gersemi, tombi (`format-toml-check`), prek, rumdl, gitleaks, actionlint, zizmor, Renovate config validation, and 17 required CI check runs
+  with flavor-isolated `actions/cache` keys (`ccache`, Cargo, Miri, Crubit).
 
 Contributor workflow and supply-chain rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

@@ -135,7 +135,7 @@ endif()
 # Tests: test/{cpp,c}/<tree>/
 if(BUILD_TESTING)
     include(Testing)
-    if(BUILD_LEET_CODE OR BUILD_SYSTEMS)
+    if(ENABLE_EXCEPTIONS AND ENABLE_RTTI AND (BUILD_LEET_CODE OR BUILD_SYSTEMS))
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/cpp/common/CMakeLists.txt")
             add_subdirectory(test/cpp/common)
         endif()

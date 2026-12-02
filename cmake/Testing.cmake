@@ -16,6 +16,13 @@ function(add_project_test test_target)
         message(FATAL_ERROR "add_project_test called without SOURCES for target ${test_target}")
     endif()
 
+    if(NOT TARGET GTest::gtest_main)
+        message(
+            FATAL_ERROR
+            "add_project_test(${test_target}) requires GTest::gtest_main (ENABLE_EXCEPTIONS=ON and ENABLE_RTTI=ON)"
+        )
+    endif()
+
     add_executable(${test_target})
     target_sources(${test_target} PRIVATE FILE_SET sources TYPE SOURCES FILES ${ARG_SOURCES})
 

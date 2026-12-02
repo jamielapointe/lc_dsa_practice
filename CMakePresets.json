@@ -86,6 +86,20 @@
       }
     },
     {
+      "name": "systems-no-rtti",
+      "inherits": "pixi-base",
+      "displayName": "Systems C++23 and ISO C23 Gate (No Exceptions, No RTTI)",
+      "description": "Release verification build of systems and common libraries, examples, and RTTI-free tests with -fno-exceptions and -fno-rtti",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_LEET_CODE": "OFF",
+        "BUILD_SYSTEMS": "ON",
+        "BUILD_EXAMPLES": "ON",
+        "ENABLE_EXCEPTIONS": "OFF",
+        "ENABLE_RTTI": "OFF"
+      }
+    },
+    {
       "name": "asan",
       "inherits": "pixi-base",
       "displayName": "AddressSanitizer (ASan)",
@@ -221,6 +235,16 @@
       "description": "Compile optimized release targets for the dev-release configure preset"
     },
     {
+      "name": "systems-no-rtti",
+      "configurePreset": "systems-no-rtti",
+      "displayName": "Build Systems C++23 and ISO C23 Gate (No Exceptions, No RTTI)",
+      "description": "Compile systems and common libraries, examples, header-set verifications, and RTTI-free tests with -fno-exceptions and -fno-rtti",
+      "targets": [
+        "all",
+        "all_verify_header_sets"
+      ]
+    },
+    {
       "name": "asan",
       "configurePreset": "asan",
       "displayName": "Build AddressSanitizer (ASan)",
@@ -320,6 +344,13 @@
       "configurePreset": "dev-release",
       "displayName": "Test Developer Release (Optimized, LTO, SPDX SBOM)",
       "description": "Run CTest suite in parallel for the dev-release preset"
+    },
+    {
+      "name": "systems-no-rtti",
+      "inherits": "base",
+      "configurePreset": "systems-no-rtti",
+      "displayName": "Test Systems C++23 and ISO C23 Gate (No Exceptions, No RTTI)",
+      "description": "Run CTest suite for RTTI-free C++23 and pure ISO C23 systems targets"
     },
     {
       "name": "asan",
@@ -437,6 +468,25 @@
         {
           "type": "test",
           "name": "dev-release"
+        }
+      ]
+    },
+    {
+      "name": "systems-no-rtti",
+      "displayName": "Systems C++23 and ISO C23 Gate (No Exceptions, No RTTI) Workflow (Configure, Build, Test)",
+      "description": "Configure, build, and test systems C++23 and ISO C23 targets with -fno-exceptions and -fno-rtti",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "systems-no-rtti"
+        },
+        {
+          "type": "build",
+          "name": "systems-no-rtti"
+        },
+        {
+          "type": "test",
+          "name": "systems-no-rtti"
         }
       ]
     },

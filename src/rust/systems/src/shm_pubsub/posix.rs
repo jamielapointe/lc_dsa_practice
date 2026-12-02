@@ -8,9 +8,9 @@ use crate::platform::MAX_SHM_NAME_LENGTH;
 use crate::shm_pubsub::error::ShmPubSubError;
 use core::sync::atomic::{AtomicU8, Ordering, compiler_fence};
 use std::ffi::CString;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(miri)))]
 use std::fs::File;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(miri)))]
 use std::io::Read;
 use std::time::Duration;
 
@@ -81,7 +81,7 @@ fn prefault_by_writing(base: *mut u8, bytes: usize) {
 
 /// Pre-faults an existing mapping into this process's page table by reading (SHMPS-REQ-023).
 #[allow(unsafe_code)]
-fn prefault_by_reading(base: *mut u8, bytes: usize) {
+pub(crate) fn prefault_by_reading(base: *mut u8, bytes: usize) {
     let step = platform::page_size();
     let mut offset = 0;
     let mut sink: u8 = 0;
@@ -122,12 +122,22 @@ fn lock_pages(base: *mut u8, bytes: usize) -> bool {
     false
 }
 
-/// RAII wrapper for a mapped POSIX shared-memory segment.
-/// Unmaps memory on Drop without unlinking the name (SHMPS-REQ-019).
+/// Underlying allocation mechanism owning the channel memory region.
+#[derive(Clone, Copy, Debug)]
+enum RegionBacking {
+    /// Named POSIX `shm_open` + `mmap(MAP_SHARED)` segment unmapped via `munmap`.
+    PosixMmap,
+    /// Cache-line-aligned zeroed heap allocation deallocated via `std::alloc::dealloc`.
+    AlignedHeap { layout: std::alloc::Layout },
+}
+
+/// RAII wrapper for a mapped POSIX shared-memory segment (or cache-line-aligned in-memory backing).
+/// Unmaps or deallocates memory on Drop without unlinking any POSIX name (SHMPS-REQ-019).
 #[derive(Debug)]
 pub struct SharedMemoryRegion {
     base: *mut u8,
     size: usize,
+    backing: RegionBacking,
 }
 
 // SAFETY:
@@ -239,6 +249,42 @@ impl SharedMemoryRegion {
         Ok(Self {
             base: byte_base,
             size: bytes,
+            backing: RegionBacking::PosixMmap,
+        })
+    }
+
+    /// Allocates a zeroed, cache-line-aligned in-memory region for single-process testing
+    /// and Miri strict-provenance / symbolic-alignment verification without `shm_open`.
+    ///
+    /// # Errors
+    /// Returns `ShmPubSubError::InvalidArgument` if `bytes == 0` or layout overflows, or
+    /// `ShmPubSubError::MemoryLockFailed` on allocation failure.
+    #[allow(unsafe_code)]
+    pub fn create_in_memory(bytes: usize) -> Result<Self, ShmPubSubError> {
+        if bytes == 0 {
+            return Err(ShmPubSubError::InvalidArgument);
+        }
+
+        let align = platform::CACHE_LINE_SIZE.max(core::mem::align_of::<u64>());
+        let layout = std::alloc::Layout::from_size_align(bytes, align)
+            .map_err(|_| ShmPubSubError::InvalidArgument)?;
+
+        // SAFETY:
+        // 1. `bytes > 0` is verified above and `layout` has a valid power-of-two alignment
+        //    (`>= CACHE_LINE_SIZE >= 64`).
+        // 2. `alloc_zeroed` initializes every byte (including header and slot padding) to `0`,
+        //    matching POSIX `ftruncate` semantics, and null returns on OOM are handled explicitly.
+        let base = unsafe { std::alloc::alloc_zeroed(layout) };
+        if base.is_null() {
+            return Err(ShmPubSubError::MemoryLockFailed);
+        }
+
+        prefault_by_writing(base, bytes);
+
+        Ok(Self {
+            base,
+            size: bytes,
+            backing: RegionBacking::AlignedHeap { layout },
         })
     }
 
@@ -327,6 +373,7 @@ impl SharedMemoryRegion {
         Ok(Self {
             base: byte_base,
             size: bytes,
+            backing: RegionBacking::PosixMmap,
         })
     }
 
@@ -374,17 +421,25 @@ impl SharedMemoryRegion {
             return false;
         }
 
-        // SAFETY:
-        // 1. `pid > 0` is validated above before converting to `libc::pid_t`.
-        // 2. `getpgid` is a read-only POSIX query that takes no pointers and performs no mutations.
-        let ret = unsafe { libc::getpgid(pid as libc::pid_t) };
-        if ret == -1 {
-            let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
-            if errno == libc::ESRCH {
-                return false;
-            }
+        #[cfg(miri)]
+        {
+            pid == Self::current_process_id()
         }
-        !is_zombie(pid)
+
+        #[cfg(not(miri))]
+        {
+            // SAFETY:
+            // 1. `pid > 0` is validated above before converting to `libc::pid_t`.
+            // 2. `getpgid` is a read-only POSIX query that takes no pointers and performs no mutations.
+            let ret = unsafe { libc::getpgid(pid as libc::pid_t) };
+            if ret == -1 {
+                let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+                if errno == libc::ESRCH {
+                    return false;
+                }
+            }
+            !is_zombie(pid)
+        }
     }
 
     /// Returns the calling process's PID.
@@ -402,12 +457,25 @@ impl Drop for SharedMemoryRegion {
     #[allow(unsafe_code)]
     fn drop(&mut self) {
         if !self.base.is_null() && self.size > 0 {
-            // SAFETY:
-            // 1. `self.base` was returned by `mmap` with length `self.size` during `create` or `open`.
-            // 2. `Drop::drop` runs only once after the final `Arc<SharedMemoryRegion>` strong reference
-            //    is released, guaranteeing no outstanding `ChannelView` references exist.
-            unsafe {
-                libc::munmap(self.base.cast(), self.size);
+            match self.backing {
+                RegionBacking::PosixMmap => {
+                    // SAFETY:
+                    // 1. `self.base` was returned by `mmap` with length `self.size` during `create` or `open`.
+                    // 2. `Drop::drop` runs only once after the final `Arc<SharedMemoryRegion>` strong reference
+                    //    is released, guaranteeing no outstanding `ChannelView` references exist.
+                    unsafe {
+                        libc::munmap(self.base.cast(), self.size);
+                    }
+                }
+                RegionBacking::AlignedHeap { layout } => {
+                    // SAFETY:
+                    // 1. `self.base` was allocated by `std::alloc::alloc_zeroed` with exact `layout`.
+                    // 2. `Drop::drop` runs only once after the final `Arc<SharedMemoryRegion>` strong reference
+                    //    is released, guaranteeing no outstanding `ChannelView` references exist.
+                    unsafe {
+                        std::alloc::dealloc(self.base, layout);
+                    }
+                }
             }
             self.base = core::ptr::null_mut();
             self.size = 0;
@@ -416,6 +484,7 @@ impl Drop for SharedMemoryRegion {
 }
 
 /// Inspects whether a process is an unreaped zombie (`SZOMB` on macOS, `'Z'`/`'X'` on Linux).
+#[cfg(not(miri))]
 #[allow(
     unsafe_code,
     clippy::cast_possible_truncation,

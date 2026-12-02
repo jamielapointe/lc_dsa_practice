@@ -28,7 +28,9 @@ Intent: portable low-level, embedded, and automotive/robotics building blocks th
   `<stdckdint.h>`, `pthread_*`, Rust `std::sync::{Mutex, Condvar}`) are allowed.
 - Heap allocation is permitted **only** in an explicit initialization phase (`create()`/`open()`), never in steady-state operations.
 - **No exceptions, RTTI, or uncontrolled panics**: public operations are `noexcept` / panic-free and report errors via `std::expected<T, <Name>Error>` (C++23),
-  `[[nodiscard]] enum <name>_error` (C23), or `Result<T, <Name>Error>` (Rust).
+  `[[nodiscard]] enum <name>_error` (C23), or `Result<T, <Name>Error>` (Rust). C++23 `-fno-exceptions -fno-rtti` compliance across `common`, `systems`, and
+  `examples/{cpp,c}/systems/` is enforced by `pixi run cpp-systems-no-rtti` (`systems-no-rtti` preset), and Rust `unsafe` provenance/alignment in
+  `src/rust/systems/` is verified under Miri (`pixi run miri-systems`).
 - Prefer `constexpr`, `noexcept`, `[[nodiscard]]`, and `static_assert` for invariants; document thread-safety and blocking behavior in Doxygen / rustdoc.
 - Blocking APIs must provide try, blocking, and timed variants plus a `close()` path that wakes every waiter.
 - **Numeric & bit-level safety**: enforce Google Integer Types in C++ (`int`, `<cstdint>`, `size_t`/`ptrdiff_t` — never `short`/`long`/`unsigned`). Pair
@@ -52,5 +54,6 @@ Intent: portable low-level, embedded, and automotive/robotics building blocks th
 - Specifications live in `docs/systems/<name>.md` using `### <PREFIX>-REQ-NNN: Title` headings with a `- **Verification:**` line.
 - Every test declares requirement traceability: `RecordProperty("requirements", "<IDs>")` in C++/C GoogleTest or `// requirements: <PREFIX>-REQ-NNN` in Rust.
   `pixi run check-traceability` (also a pre-commit hook) enforces bidirectional coverage.
-- Always run `pixi run cpp-tsan` in addition to `pixi run test-cpp` / `pixi run test-rust` before finishing concurrency or systems changes.
+- Always run `pixi run cpp-tsan`, `pixi run cpp-systems-no-rtti`, and `pixi run miri-systems` in addition to `pixi run test-cpp` / `pixi run test-rust` before
+  finishing concurrency or systems changes.
 - See `.agents/plugins/systems/skills/systems-setup/references/{spec,safety,cpp,testing,rust}.md` for full templates.
