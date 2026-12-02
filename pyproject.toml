@@ -1,7 +1,7 @@
 [project]
 name = "lc-dsa-practice"
 version = "0.1.0"
-description = "Multi-language LeetCode / DSA & systems engineering practice (C++23, C23, Python 3.15, Rust 1.100+, Crubit)"
+description = "Multi-language LeetCode / DSA & systems engineering practice (C++23, C23, Go 1.27.4+, Python 3.15, Rust 1.100+, Crubit)"
 readme = "README.md"
 requires-python = ">=3.15"
 authors = [
@@ -144,7 +144,7 @@ extend_exclude = [
   "dist",
   "docs",
   "examples",
-  "src/(c|cpp|include|rust)",
+  "src/(c|cpp|go|include|rust)",
   "test/(c|cpp|rust)",
 ]
 known_first_party = [

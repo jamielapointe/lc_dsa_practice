@@ -23,12 +23,18 @@ This guide covers the development workflow, security policies, and dependency ma
    pixi run test-cpp        # GoogleTest via the dev-debug workflow preset (ASan, UBSan, clang-tidy)
    pixi run cpp-ci-debug    # GoogleTest via ci-debug workflow preset (ASan, UBSan, clang-tidy)
    pixi run cpp-systems-no-rtti # systems & examples compiled with -fno-exceptions -fno-rtti (systems-no-rtti)
+   pixi run test-go         # go test -race -count=1 ./src/go/... ./examples/go/...
+   pixi run lint-go         # check_go_quality.py (Go >= 1.27.4, gofmt, any/b.Loop() scan, go vet, go fix -diff)
+   pixi run format-go       # gofmt -w src/go examples/go
+   pixi run format-go-check # check_go_quality.py --fmt-only
+   pixi run examples-go     # run Nebius GPUaaS Go showcase demos (fabric_rollout_demo, redfish_probe_demo)
    pixi run test-python     # pytest 9+ (hypothesis, pytest-randomly)
    pixi run test-rust       # cargo test --workspace --all-targets
    pixi run miri-systems    # hermetic Rust nightly Miri strict-provenance check on systems crate
    pixi run clippy          # cargo clippy --workspace --all-targets -- -D warnings
    pixi run cov-python      # Python coverage, >= 85%
    pixi run cov-cpp         # C++ coverage, >= 85%
+   pixi run cov-go          # Go statement coverage (-race -covermode=atomic), >= 85%
    pixi run cov-rust        # Rust line coverage (cargo-llvm-cov), >= 85%
    pixi run cpp-tsan        # ThreadSanitizer, required for anything in src/cpp/systems
    pixi run cpp-benchmark   # Google Benchmark suite workflow (local only, never on CI)
@@ -60,6 +66,13 @@ This guide covers the development workflow, security policies, and dependency ma
   `CMakePresets.json` Schema v11 (`pixi run cmake --workflow --preset <name>` for `dev-debug`, `ci-debug`, `dev-release`, `systems-no-rtti`, `asan`,
   `ubsan`, `tsan`, `coverage`, `benchmark`, `interop-*`; plus `sysroot-release`, `cross-aarch64`, and `cross-riscv64` configure/build presets), never an ad hoc
   configure.
+- Go targets `1.27.4+` (`go.mod`: `module github.com/jamielapointe/lc_dsa_practice`, `go 1.27.4`, zero external dependencies) via Pixi
+  `go = { version = ">=1.27.4", build = "cgo_*" }` with `GOTOOLCHAIN = "local"` (selecting the Cgo-enabled build directly so it coexists cleanly with
+  `clang >=23.1.5` and `compiler-rt >=23.1.5` across Linux and `osx-arm64`). Follow the Google Go Styleguide (`gofmt`, `MixedCaps`, uniform initialisms,
+  single-word lowercase package names without underscores, `got` before `want` table tests) and modern Go 1.27.4 idioms (`any`, `new(expr)`, `errors.AsType`,
+  `sync.WaitGroup.Go`, `testing/synctest`, `for b.Loop()`, `net/netip`, `os.OpenRoot`, `go fix -diff`). Go code covers `src/go/leet_code/<slug_snake>/`
+  (`+ structures/`) and `examples/go/` (`>= 85%` coverage via `pixi run cov-go` and 5-arch `CGO_ENABLED=0` cross-builds including `linux/riscv64`
+  `GORISCV64=rva23u64`); Go is **never** used in `systems` (`src/{cpp,c,rust}/systems/`).
 - Rust crates target `1.100+` (`edition = "2024"`, `resolver = "3"`, `rust-version = "1.100"`; Crubit's hermetic sysroot pins `1.100.0`).
   `pixi run miri-systems` verifies `src/rust/systems` under strict-provenance Miri (caching the nightly toolchain/sysroot in `build/miri/` and isolating
   ephemeral artifacts in `build/miri-target/`), and `pixi run audit` audits both root `Cargo.lock` and standalone interop crates alongside Python dependencies.
@@ -101,13 +114,13 @@ This guide covers the development workflow, security policies, and dependency ma
 
 4. **Security linters**: workflows are validated by `actionlint` and `zizmor` locally and in CI.
 
-5. **Branch ruleset & isolated CI caching**: `main` requires all 17 check runs in `.github/workflows/ci.yml` to pass. `actions/cache` keys strictly isolate
-   `build/.ccache` per build/sanitizer flavor (`release`, `coverage`, `asan`, `ubsan`, `tsan`, `crubit` with `CCACHE_BASEDIR` and `CCACHE_NOHASHDIR=true`),
-   separate `cargo-test-` vs. `cargo-cov-` `build/cargo` caches so `cargo-llvm-cov` flags never thrash regular builds, and cache `build/miri` and
-   `build/crubit` toolchains independently.
+5. **Branch ruleset & isolated CI caching**: `.github/workflows/ci.yml` runs 21 check runs (17 required ruleset check runs on `main` plus the 3-OS `go-tests`
+   matrix and `go-coverage`). `actions/cache` keys strictly isolate `build/.ccache` per build/sanitizer flavor (`release`, `coverage`, `asan`, `ubsan`, `tsan`,
+   `crubit` with `CCACHE_BASEDIR` and `CCACHE_NOHASHDIR=true`), separate `cargo-test-` vs. `cargo-cov-` `build/cargo` caches so `cargo-llvm-cov` flags never
+   thrash regular builds, and cache `build/miri`, `build/crubit`, and Go build/module (`~/.cache/go-build`, `~/go/pkg/mod`) artifacts independently.
 
 ## Automated dependency maintenance
 
 Renovate (`renovate.jsonc`) opens grouped pull requests before 6:00 AM on Mondays (Pacific): `github-actions`,
-`pre-commit-hooks`, `pixi-dependencies`, `cargo-dependencies`, and weekly `lockFileMaintenance` (`pixi.lock`). Check the
-Dependency Dashboard issue for pending updates and verify all CI matrix jobs before merging.
+`pre-commit-hooks`, `pixi-dependencies`, `cargo-dependencies`, `go-dependencies` (`gomod`), and weekly `lockFileMaintenance`
+(`pixi.lock`). Check the Dependency Dashboard issue for pending updates and verify all CI matrix jobs before merging.

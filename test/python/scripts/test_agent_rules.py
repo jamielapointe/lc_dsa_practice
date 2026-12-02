@@ -31,6 +31,7 @@ EXPECTED_RULE_FILES = frozenset({
     "benchmarks.md",
     "cpp-and-c23.md",
     "crubit-interop.md",
+    "go.md",
     "python.md",
     "rust.md",
     "systems-engineering.md",
