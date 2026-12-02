@@ -2,13 +2,15 @@
 
 Verifies that `.github/workflows/ci.yml` preserves repository ruleset, supply-chain,
 cache-isolation, and verification-gate invariants:
-- Expands to the exact 17 required check-run names enforced on `main` (ruleset 24262696).
+- Expands to all 21 workflow check-run names (preserving the 17 required check runs
+  enforced on `main` under ruleset 24262696 plus the 4 Go 1.27.4+ CI check runs).
 - Enforces `permissions: contents: read`, `persist-credentials: false`, and 40-char
   commit SHA pinning (with version comments) on every `uses:` directive.
-- Isolates `build/.ccache`, `build/cargo`, and `build/miri` cache keys and `restore-keys`
-  by runner OS, architecture, and build/instrumentation flavor to prevent cache poisoning.
-- Wires `pixi run audit`, `pixi run cpp-systems-no-rtti`, and `pixi run miri-systems`
-  while keeping benchmarks strictly local-only.
+- Isolates `build/.ccache`, `build/cargo`, `build/miri`, and Go build/module cache keys
+  and `restore-keys` by runner OS, architecture, and build/instrumentation flavor to
+  prevent cache poisoning.
+- Wires `pixi run audit`, `pixi run cpp-systems-no-rtti`, `pixi run miri-systems`, and
+  Go 1.27.4+ race/coverage/cross-build gates while keeping C++ benchmarks local-only.
 """
 
 import itertools
@@ -30,7 +32,7 @@ USES_COMMENT_LINE_RE = re.compile(
 )
 MATRIX_VAR_RE = re.compile(r"\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}")
 
-EXPECTED_CHECK_RUN_CONTEXTS = frozenset({
+REQUIRED_RULESET_CHECK_RUN_CONTEXTS = frozenset({
     "Lint & Hygiene",
     "Python Tests (ubuntu-latest)",
     "Python Tests (ubuntu-24.04-arm)",
@@ -49,6 +51,15 @@ EXPECTED_CHECK_RUN_CONTEXTS = frozenset({
     "Crubit Interop (ubuntu-latest)",
     "Crubit Interop (macos-latest)",
 })
+GO_CHECK_RUN_CONTEXTS = frozenset({
+    "Go Tests (ubuntu-latest)",
+    "Go Tests (ubuntu-24.04-arm)",
+    "Go Tests (macos-latest)",
+    "Go Coverage (ubuntu-latest)",
+})
+EXPECTED_CHECK_RUN_CONTEXTS = (
+    REQUIRED_RULESET_CHECK_RUN_CONTEXTS | GO_CHECK_RUN_CONTEXTS
+)
 
 EXPECTED_CCACHE_FLAVORS: dict[str, tuple[str, ...]] = {
     "cpp-tests": ("release",),
@@ -64,6 +75,10 @@ EXPECTED_CARGO_PATHS = (
     "~/.cargo/registry/cache",
     "~/.cargo/git/db",
     "build/cargo",
+)
+EXPECTED_GO_CACHE_PATHS = (
+    "~/.cache/go-build",
+    "~/go/pkg/mod",
 )
 
 
@@ -392,6 +407,7 @@ def validate_cache_isolation(workflow: dict[str, object]) -> None:
             seen_restore_prefixes[prefix] = job_id
 
     _validate_rust_and_miri_caches(jobs)
+    _validate_go_caches(jobs)
 
 
 def _validate_rust_and_miri_caches(jobs: dict[str, dict[str, object]]) -> None:
@@ -474,21 +490,70 @@ def _validate_miri_cache(rust_test_caches: list[dict[str, object]]) -> None:
         raise ValueError(msg)
 
 
+def _validate_go_caches(jobs: dict[str, dict[str, object]]) -> None:
+    """Verifies distinct Go caches between `go-tests` and `go-coverage`.
+
+    Args:
+        jobs: Mapping of all workflow jobs.
+
+    Raises:
+        ValueError: If Go cache configurations allow cross-flavor poisoning.
+    """
+    go_test_caches = _cache_steps_for_job(jobs["go-tests"], "go-tests")
+    go_cov_caches = _cache_steps_for_job(jobs["go-coverage"], "go-coverage")
+
+    go_test_cfgs = [
+        cfg
+        for cfg in go_test_caches
+        if _multiline_items(cfg.get("path")) == EXPECTED_GO_CACHE_PATHS
+    ]
+    go_cov_cfgs = [
+        cfg
+        for cfg in go_cov_caches
+        if _multiline_items(cfg.get("path")) == EXPECTED_GO_CACHE_PATHS
+    ]
+    if len(go_test_cfgs) != 1 or len(go_cov_cfgs) != 1:
+        msg = "Both go-tests and go-coverage must cache EXPECTED_GO_CACHE_PATHS once"
+        raise ValueError(msg)
+
+    test_key = str(go_test_cfgs[0].get("key", ""))
+    cov_key = str(go_cov_cfgs[0].get("key", ""))
+    expected_test_prefix = "go-test-${{ runner.os }}-${{ runner.arch }}-"
+    expected_cov_prefix = "go-cov-${{ runner.os }}-${{ runner.arch }}-"
+    expected_go_hash = "hashFiles('go.mod', 'go.sum', 'pixi.lock')"
+
+    if not test_key.startswith(expected_test_prefix) or _multiline_items(
+        go_test_cfgs[0].get("restore-keys")
+    ) != (expected_test_prefix,):
+        msg = f"go-tests Go cache must isolate under {expected_test_prefix!r}"
+        raise ValueError(msg)
+    if not cov_key.startswith(expected_cov_prefix) or _multiline_items(
+        go_cov_cfgs[0].get("restore-keys")
+    ) != (expected_cov_prefix,):
+        msg = f"go-coverage Go cache must isolate under {expected_cov_prefix!r}"
+        raise ValueError(msg)
+    if expected_go_hash not in test_key or expected_go_hash not in cov_key:
+        msg = f"Go cache keys must hash {expected_go_hash}"
+        raise ValueError(msg)
+
+
 @pytest.mark.unit
 class TestContinuousIntegrationWorkflow:
     """Verifies live `.github/workflows/ci.yml` structure, caches, and gates."""
 
-    def test_preserves_exact_17_required_check_run_contexts(self) -> None:
-        """Verify ci.yml emits the exact 17 check-run names required on main."""
+    def test_preserves_required_and_go_check_run_contexts(self) -> None:
+        """Verify ci.yml emits all 21 check runs including the 17 ruleset contexts."""
         raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
         workflow = _load_workflow(raw_yaml)
         expanded = expand_check_run_names(workflow)
 
-        assert len(expanded) == 17, (
-            f"Expected 17 check runs, got {len(expanded)}: {expanded}"
+        assert len(expanded) == 21, (
+            f"Expected 21 check runs, got {len(expanded)}: {expanded}"
         )
-        assert len(set(expanded)) == 17, f"Duplicate check-run names: {expanded}"
-        assert frozenset(expanded) == EXPECTED_CHECK_RUN_CONTEXTS
+        assert len(set(expanded)) == 21, f"Duplicate check-run names: {expanded}"
+        expanded_set = frozenset(expanded)
+        assert expanded_set >= REQUIRED_RULESET_CHECK_RUN_CONTEXTS
+        assert expanded_set == EXPECTED_CHECK_RUN_CONTEXTS
 
     def test_enforces_least_privilege_and_sha_pinned_actions(self) -> None:
         """Verify contents:read permissions, persist-credentials:false, and SHA pins."""
