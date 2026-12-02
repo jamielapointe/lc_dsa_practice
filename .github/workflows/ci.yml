@@ -287,6 +287,89 @@ jobs:
           path: lcov.info
           if-no-files-found: error
 
+  go-tests:
+    name: Go Tests (${{ matrix.os }})
+    needs: lint-and-hygiene
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        with:
+          pixi-version: v0.85.0
+          cache: true
+
+      - name: Cache Go build and module artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'pixi.lock') }}
+          restore-keys: |
+            go-test-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run Go race-enabled test suite
+        run: pixi run test-go
+
+      - name: Run Go benchmark smoke gate
+        run: pixi run go test -run='^$' -bench=. -benchtime=1x ./src/go/... ./examples/go/...
+
+      - name: Run Go showcase examples
+        run: pixi run examples-go
+
+      - name: Run Go quality and 5-arch cross-build gate
+        run: pixi run python scripts/ci/check_go_quality.py --require-packages --cross-build
+
+  go-coverage:
+    name: Go Coverage (ubuntu-latest)
+    needs: lint-and-hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        with:
+          pixi-version: v0.85.0
+          cache: true
+
+      - name: Cache Go build and coverage artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-cov-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'pixi.lock') }}
+          restore-keys: |
+            go-cov-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build, test, and enforce Go statement coverage (>= 85%)
+        run: pixi run cov-go
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-coverage
+          path: build/go-coverage.out
+          if-no-files-found: error
+
   crubit-interop:
     name: Crubit Interop (${{ matrix.os }})
     needs: lint-and-hygiene

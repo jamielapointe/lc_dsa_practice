@@ -171,6 +171,10 @@ class TestCatalogAndModels:
         go_note = language_support_note("go")
         assert "Go 1.27+" in go_note
         assert "1.27.4" in go_note
+        assert "/leetcode-setup" in go_note
+        assert "src/go/leet_code/<slug_snake>/" in go_note
+        assert "nebius-coding-proctor" in go_note
+        assert "nebius-prep" in go_note
 
     def test_curated_mock_pairs_including_premium_pairs(self) -> None:
         """All 10 curated Round 2 pairs (R2-P1..R2-P10) resolve cleanly and enforce free-only."""

@@ -31,6 +31,46 @@ def _extract_fenced_code(markdown_text: str, lang: str) -> str:
     return match.group(1)
 
 
+def _assert_go_kata_static_clean(
+    kata_dir: Path,
+    go_bin: str,
+    gofmt_bin: str,
+    go_env: dict[str, str],
+) -> None:
+    """Verifies gofmt -l, go vet, and go fix -diff succeed cleanly on kata_dir."""
+    go_files = [str(kata_dir / "kata.go"), str(kata_dir / "kata_test.go")]
+    fmt_res = subprocess.run(
+        [gofmt_bin, "-l", *go_files],
+        env=go_env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert fmt_res.returncode == 0, fmt_res.stderr
+    assert not fmt_res.stdout.strip(), fmt_res.stdout
+
+    vet_res = subprocess.run(
+        [go_bin, "vet", "./..."],
+        cwd=kata_dir,
+        env=go_env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert vet_res.returncode == 0, vet_res.stdout + vet_res.stderr
+
+    fix_res = subprocess.run(
+        [go_bin, "fix", "-diff", "./..."],
+        cwd=kata_dir,
+        env=go_env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert fix_res.returncode == 0, fix_res.stderr
+    assert not fix_res.stdout.strip(), fix_res.stdout
+
+
 @pytest.mark.integration
 class TestMultiLanguageKatas:
     """Verifies Python, C23, C++23, and Go katas fail in TDD-red and pass with reference solutions."""
@@ -202,25 +242,60 @@ class TestMultiLanguageKatas:
         assert subprocess.run([str(ref_bin)], check=False).returncode == 0
 
     @pytest.mark.parametrize("kata_id", _ALL_KATA_IDS)
-    def test_go_katas_have_valid_module_package_and_test_structure(
+    def test_go_katas_compile_vet_fail_stub_and_pass_reference(
         self,
         tmp_path: Path,
         kata_id: str,
     ) -> None:
-        """Generated Go 1.27+ katas include valid go.mod, package kata, and func Test*."""
-        bundle = generate_kata(kata_id, language="go", output_dir=tmp_path)
-        go_mod = (bundle.output_dir / "go.mod").read_text(encoding="utf-8")
-        stub_go = (bundle.output_dir / "kata.go").read_text(encoding="utf-8")
-        test_go = (bundle.output_dir / "kata_test.go").read_text(encoding="utf-8")
-        ref_md = (bundle.output_dir / "REFERENCE_SOLUTION.md").read_text(
-            encoding="utf-8"
+        """Generated Go 1.27.4 katas pass gofmt/vet/fix, fail stub, and pass race tests."""
+        go_bin = shutil.which("go")
+        gofmt_bin = shutil.which("gofmt")
+        assert go_bin is not None, "go must be available in Pixi environment"
+        assert gofmt_bin is not None, "gofmt must be available in Pixi environment"
+
+        kata_dir = generate_kata(kata_id, language="go", output_dir=tmp_path).output_dir
+        go_mod = (kata_dir / "go.mod").read_text(encoding="utf-8")
+        stub_go = (kata_dir / "kata.go").read_text(encoding="utf-8")
+        test_go = (kata_dir / "kata_test.go").read_text(encoding="utf-8")
+        ref_go = _extract_fenced_code(
+            (kata_dir / "REFERENCE_SOLUTION.md").read_text(encoding="utf-8"),
+            "go",
         )
 
         assert f"module nebius.ai/katas/{kata_id}" in go_mod
-        assert "go 1.27" in go_mod
-        assert "go 1.24" not in go_mod
-        assert stub_go.startswith("package kata\n")
-        assert test_go.startswith("package kata\n")
+        assert "go 1.27.4" in go_mod
+        assert "pixi run go test -race -v ./..." in (kata_dir / "README.md").read_text(
+            encoding="utf-8"
+        )
         assert re.search(r"func Test[A-Z]\w*\(t \*testing\.T\)", test_go) is not None
-        ref_go = _extract_fenced_code(ref_md, "go")
-        assert ref_go.startswith("package kata\n")
+        for src_text in (stub_go, test_go, ref_go):
+            assert src_text.startswith("package kata\n")
+            assert "interface{}" not in src_text
+            assert "\u2014" not in src_text
+
+        go_env = {**os.environ, "GOTOOLCHAIN": "local"}
+        _assert_go_kata_static_clean(kata_dir, go_bin, gofmt_bin, go_env)
+
+        red_run = subprocess.run(
+            [go_bin, "test", "-v", "-count=1", "./..."],
+            cwd=kata_dir,
+            env=go_env,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert red_run.returncode == 1, red_run.stdout + red_run.stderr
+        assert "--- FAIL:" in red_run.stdout, red_run.stdout + red_run.stderr
+
+        (kata_dir / "kata.go").write_text(ref_go, encoding="utf-8")
+        _assert_go_kata_static_clean(kata_dir, go_bin, gofmt_bin, go_env)
+
+        green_run = subprocess.run(
+            [go_bin, "test", "-race", "-count=1", "./..."],
+            cwd=kata_dir,
+            env={**go_env, "CGO_ENABLED": "1"},
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert green_run.returncode == 0, green_run.stdout + green_run.stderr

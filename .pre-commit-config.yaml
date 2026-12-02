@@ -89,7 +89,7 @@ repos:
         args: ['--config=.gitleaks.toml']
 
   # ---------------------------------------------------------------------------
-  # 7. Local Pixi Tasks (Ruff, Basedpyright, ty, deptry, Marimo, Tombi, Rust, Workflows)
+  # 7. Local Pixi Tasks (Ruff, Basedpyright, ty, deptry, Marimo, Tombi, Go, Rust, Workflows)
   # ---------------------------------------------------------------------------
   - repo: local
     hooks:
@@ -140,6 +140,20 @@ repos:
         entry: pixi run format-toml-check
         files: \.toml$
         language: system
+        pass_filenames: false
+
+      - id: gofmt
+        name: gofmt (pixi)
+        entry: pixi run format-go
+        language: system
+        files: '\.go$'
+        pass_filenames: false
+
+      - id: go-quality
+        name: go quality gate (pixi)
+        entry: pixi run lint-go
+        language: system
+        files: '(^go\.(mod|sum)$|\.go$)'
         pass_filenames: false
 
       - id: cargo-fmt

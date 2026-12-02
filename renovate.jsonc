@@ -98,6 +98,18 @@
       ],
       "groupName": "cargo dependencies",
       "groupSlug": "cargo-dependencies"
+    },
+    {
+      "description": "Group Go module minor and patch dependency updates into a single weekly pull request",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "go dependencies",
+      "groupSlug": "go-dependencies"
     }
   ]
 }

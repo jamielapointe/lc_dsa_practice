@@ -120,7 +120,7 @@ _RUN_COMMANDS: dict[KataLanguage, str] = {
     "python": "pixi run pytest <kata-dir>",
     "c23": "pixi run clang -std=c23 -Wall -Wextra -Wpedantic -Wstrict-prototypes -Werror <kata-dir>/kata.c <kata-dir>/test_kata.c -lm -o <kata-dir>/test_kata && <kata-dir>/test_kata",
     "cpp23": "pixi run clang++ -std=c++23 -Wall -Wextra -Wpedantic -Werror <kata-dir>/kata.cpp <kata-dir>/test_kata.cpp -o <kata-dir>/test_kata && <kata-dir>/test_kata",
-    "go": "cd <kata-dir> && go test -v ./...",
+    "go": "cd <kata-dir> && pixi run go test -race -v ./...",
 }
 
 

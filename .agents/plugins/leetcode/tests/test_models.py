@@ -40,6 +40,7 @@ _DETAILS_STRATEGY = st.builds(
     cpp_snippet=st.text(max_size=120),
     python_snippet=st.text(max_size=120),
     rust_snippet=st.text(max_size=120),
+    go_snippet=st.text(max_size=120),
     sample_test_case=st.text(max_size=80),
     example_test_cases=st.lists(st.text(max_size=40), max_size=4),
     constraints=st.lists(st.text(max_size=60), max_size=4),
@@ -147,12 +148,16 @@ class TestProblemMetadata:
         assert meta.python_test_filename == "test_two_sum.py"
         assert meta.rust_module_filename == "two_sum.rs"
         assert meta.rust_test_filename == "two_sum_test.rs"
+        assert meta.go_package_name == "twosum"
+        assert meta.go_module_filename == "two_sum.go"
+        assert meta.go_test_filename == "two_sum_test.go"
 
     @pytest.mark.unit
     @given(meta=_METADATA_STRATEGY)
     def test_metadata_invariants_property(self, meta: ProblemMetadata) -> None:
         """Verify metadata round-trip, filename invariants, and immutability."""
         expected_snake = meta.slug.replace("-", "_")
+        expected_go_pkg = meta.slug.replace("-", "")
         assert meta.slug_snake == expected_snake
         assert "-" not in meta.slug_snake
         assert meta.header_filename == f"{expected_snake}.hpp"
@@ -162,6 +167,11 @@ class TestProblemMetadata:
         assert meta.python_test_filename == f"test_{expected_snake}.py"
         assert meta.rust_module_filename == f"{expected_snake}.rs"
         assert meta.rust_test_filename == f"{expected_snake}_test.rs"
+        assert meta.go_package_name == expected_go_pkg
+        assert "-" not in meta.go_package_name
+        assert "_" not in meta.go_package_name
+        assert meta.go_module_filename == f"{expected_snake}.go"
+        assert meta.go_test_filename == f"{expected_snake}_test.go"
 
         assert ProblemMetadata.model_validate(meta.model_dump()) == meta
         assert ProblemMetadata.model_validate_json(meta.model_dump_json()) == meta
@@ -221,6 +231,7 @@ class TestProblemDetails:
         )
         assert not p.python_snippet
         assert not p.rust_snippet
+        assert not p.go_snippet
         assert p.example_test_cases == []
         assert p.constraints == []
         assert p.topic_tags == []
@@ -237,6 +248,9 @@ class TestProblemDetails:
         assert sample_problem_details.test_filename == "add_two_numbers_test.cpp"
         assert sample_problem_details.rust_module_filename == "add_two_numbers.rs"
         assert sample_problem_details.rust_test_filename == "add_two_numbers_test.rs"
+        assert sample_problem_details.go_package_name == "addtwonumbers"
+        assert sample_problem_details.go_module_filename == "add_two_numbers.go"
+        assert sample_problem_details.go_test_filename == "add_two_numbers_test.go"
 
     def test_roundtrip_serialization(
         self,

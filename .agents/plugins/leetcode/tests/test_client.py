@@ -265,6 +265,7 @@ class TestFetchProblemDetails:
         assert "ListNode" in prob.cpp_snippet
         assert prob.python_snippet == "class Solution: pass"
         assert "pub fn add_two_numbers" in prob.rust_snippet
+        assert "func addTwoNumbers" in prob.go_snippet
         assert len(prob.constraints) == 3
         assert (
             prob.constraints[0]
@@ -439,6 +440,10 @@ class TestFetchProblemDetails:
                                     "langSlug": "rust",
                                     "code": "impl Solution { pub fn min_meeting_rooms(intervals: Vec<Vec<i32>>) -> i32 { 0 } }",
                                 },
+                                {
+                                    "langSlug": "golang",
+                                    "code": "func minMeetingRooms(intervals [][]int) int { return 0 }",
+                                },
                             ],
                             "sampleTestCase": "[[0,30],[5,10],[15,20]]",
                             "exampleTestcaseList": [
@@ -465,6 +470,7 @@ class TestFetchProblemDetails:
         assert "minMeetingRooms" in prob.cpp_snippet
         assert "minMeetingRooms" in prob.python_snippet
         assert "min_meeting_rooms" in prob.rust_snippet
+        assert "func minMeetingRooms" in prob.go_snippet
         assert prob.constraints == ["1 <= intervals.length <= 10^4"]
 
 

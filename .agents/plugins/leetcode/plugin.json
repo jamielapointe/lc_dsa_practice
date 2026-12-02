@@ -1,12 +1,12 @@
 {
   "name": "leetcode",
-  "displayName": "LeetCode Practice (C++23, Python & Rust)",
-  "version": "0.3.0",
-  "description": "Automates setting up Free and LeetCode Premium DSA practice problems in modern C++23 (CMake + Google Test), Python 3.15 (pytest), or Rust 1.100+ (cargo test). The language must be specified by the user.",
+  "displayName": "LeetCode Practice (C++23, Python, Rust & Go)",
+  "version": "0.4.0",
+  "description": "Automates setting up Free and LeetCode Premium DSA practice problems in modern C++23 (CMake + Google Test), Python 3.15 (pytest), Rust 1.100+ (cargo test), or Go 1.27.4+ (go test). The language must be specified by the user.",
   "suggestedPrompts": [
     "Set up LeetCode #253 in C++",
     "Set up LeetCode #146 in Python",
-    "Set up LeetCode #1 in Rust"
+    "Set up LeetCode #1 in Rust or Go"
   ],
   "logo": "assets/logo.svg"
 }
