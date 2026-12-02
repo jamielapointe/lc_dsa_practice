@@ -21,9 +21,9 @@ logger: FilteringBoundLogger = structlog.get_logger("leetcode_mcp.server")
 
 server = MCPServer(
     name="leetcode",
-    version="0.3.0",
+    version="0.4.0",
     description=(
-        "MCP server providing LeetCode problem details, C++, Python 3, and Rust "
+        "MCP server providing LeetCode problem details, C++, Python 3, Rust, and Go "
         "starter templates, and test cases."
     ),
 )
@@ -33,7 +33,7 @@ client = LeetCodeClient()
 @server.tool(
     name="get_problem",
     description=(
-        "Fetch complete LeetCode problem data, C++, Python 3, and Rust code "
+        "Fetch complete LeetCode problem data, C++, Python 3, Rust, and Go code "
         "snippets, test cases, and constraints."
     ),
 )
@@ -46,7 +46,7 @@ async def get_problem(problem_query: str) -> ProblemDetails:
 
     Returns:
         ProblemDetails object containing problem metadata, Markdown description,
-        C++/Python 3/Rust template snippets, test cases, constraints, and tags.
+        C++/Python 3/Rust/Go template snippets, test cases, constraints, and tags.
 
     Raises:
         ToolError: If problem is not found, requires LeetCode Premium credentials, or network fails.

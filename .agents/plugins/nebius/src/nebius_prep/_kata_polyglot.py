@@ -79,7 +79,7 @@ add_test(NAME kata_cpp23_suite COMMAND test_kata)
 
 
 def render_go_mod(kata_id: str) -> str:
-    """Renders an idiomatic ``go.mod`` targeting Go 1.27+ (1.27.4).
+    """Renders an idiomatic ``go.mod`` targeting Go 1.27.4.
 
     Args:
         kata_id: Kebab-case kata identifier.
@@ -87,7 +87,7 @@ def render_go_mod(kata_id: str) -> str:
     Returns:
         ``go.mod`` content string.
     """
-    return f"module nebius.ai/katas/{kata_id}\n\ngo 1.27\n"
+    return f"module nebius.ai/katas/{kata_id}\n\ngo 1.27.4\n"
 
 
 C23_KATA_TEMPLATES: dict[str, C23KataTemplate] = {
@@ -1395,7 +1395,6 @@ GO_KATA_TEMPLATES: dict[str, GoKataTemplate] = {
 import (
 	"context"
 	"errors"
-	"sync"
 )
 
 var (
@@ -1404,14 +1403,15 @@ var (
 	ErrAllocatedGuard = errors.New("destructive reset blocked on ALLOCATED node")
 )
 
-type FencedControlPlane struct {
-	mu sync.Mutex
-}
+// FencedControlPlane coordinates monotonic CAS leases and OOB power fencing.
+type FencedControlPlane struct{}
 
+// NewFencedControlPlane returns an initialized FencedControlPlane.
 func NewFencedControlPlane() *FencedControlPlane {
 	return &FencedControlPlane{}
 }
 
+// AcquireLease acquires or renews a server lease and returns a monotonic fencing token.
 func (cp *FencedControlPlane) AcquireLease(
 	ctx context.Context,
 	serverID string,
@@ -1422,9 +1422,11 @@ func (cp *FencedControlPlane) AcquireLease(
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	_, _, _, _ = serverID, workerID, nowMS, ttlMS
 	return 0, ErrLeaseConflict
 }
 
+// ExecutePowerReset enforces monotonic fencing tokens and active tenant guards.
 func (cp *FencedControlPlane) ExecutePowerReset(
 	ctx context.Context,
 	serverID string,
@@ -1435,6 +1437,7 @@ func (cp *FencedControlPlane) ExecutePowerReset(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	_, _, _, _ = serverID, token, state, forceAllocatedDrain
 	return ErrStaleToken
 }
 """,
@@ -1458,12 +1461,14 @@ type leaseEntry struct {
 	expiresAtMS int64
 }
 
+// FencedControlPlane coordinates monotonic CAS leases and OOB power fencing.
 type FencedControlPlane struct {
 	mu        sync.Mutex
 	leases    map[string]leaseEntry
 	highWater map[string]uint64
 }
 
+// NewFencedControlPlane returns an initialized FencedControlPlane.
 func NewFencedControlPlane() *FencedControlPlane {
 	return &FencedControlPlane{
 		leases:    make(map[string]leaseEntry),
@@ -1471,6 +1476,7 @@ func NewFencedControlPlane() *FencedControlPlane {
 	}
 }
 
+// AcquireLease acquires or renews a server lease and returns a monotonic fencing token.
 func (cp *FencedControlPlane) AcquireLease(
 	ctx context.Context,
 	serverID string,
@@ -1497,6 +1503,7 @@ func (cp *FencedControlPlane) AcquireLease(
 	return nextTok, nil
 }
 
+// ExecutePowerReset enforces monotonic fencing tokens and active tenant guards.
 func (cp *FencedControlPlane) ExecutePowerReset(
 	ctx context.Context,
 	serverID string,
@@ -1524,31 +1531,33 @@ func (cp *FencedControlPlane) ExecutePowerReset(
         test_go="""package kata
 
 import (
-	"context"
 	"errors"
 	"testing"
 )
 
 func TestSplitBrainZombieWorkerRejected(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cp := NewFencedControlPlane()
 
 	tokA, err := cp.AcquireLease(ctx, "srv-01", "worker-a", 1000, 10000)
 	if err != nil || tokA != 1 {
-		t.Fatalf("expected token 1, got %d (err=%v)", tokA, err)
+		t.Fatalf("AcquireLease(worker-a) = (%d, %v), want (1, nil)", tokA, err)
 	}
 	if _, err := cp.AcquireLease(ctx, "srv-01", "worker-b", 4000, 10000); !errors.Is(err, ErrLeaseConflict) {
-		t.Fatalf("expected ErrLeaseConflict, got %v", err)
+		t.Fatalf("AcquireLease(worker-b active) err = %v, want %v", err, ErrLeaseConflict)
 	}
 	tokB, err := cp.AcquireLease(ctx, "srv-01", "worker-b", 12000, 10000)
 	if err != nil || tokB != 2 {
-		t.Fatalf("expected token 2 after expiry, got %d (err=%v)", tokB, err)
+		t.Fatalf("AcquireLease(worker-b expired) = (%d, %v), want (2, nil)", tokB, err)
 	}
 	if err := cp.ExecutePowerReset(ctx, "srv-01", tokB, "BURN_IN", false); err != nil {
-		t.Fatalf("unexpected error for token 2: %v", err)
+		t.Fatalf("ExecutePowerReset(tokB) = %v, want nil", err)
 	}
 	if err := cp.ExecutePowerReset(ctx, "srv-01", tokA, "BURN_IN", false); !errors.Is(err, ErrStaleToken) {
-		t.Fatalf("expected zombie token 1 rejection, got %v", err)
+		t.Fatalf("ExecutePowerReset(zombie tokA) = %v, want %v", err, ErrStaleToken)
+	}
+	if err := cp.ExecutePowerReset(ctx, "srv-01", tokB, "ALLOCATED", false); !errors.Is(err, ErrAllocatedGuard) {
+		t.Fatalf("ExecutePowerReset(ALLOCATED) = %v, want %v", err, ErrAllocatedGuard)
 	}
 }
 """,
@@ -1564,9 +1573,10 @@ import (
 var (
 	ErrETagMismatch   = errors.New("HTTP 412 precondition failed")
 	ErrSlotsExhausted = errors.New("BMC session slots exhausted")
-	ErrTaskFailed     = errors.New("Redfish asynchronous task failed")
+	ErrTaskFailed     = errors.New("redfish asynchronous task failed")
 )
 
+// SimulatedBMC models a session-limited OpenBMC Redfish endpoint.
 type SimulatedBMC struct {
 	CurrentETag    string
 	MaxSlots       int
@@ -1574,6 +1584,7 @@ type SimulatedBMC struct {
 	BootTarget     string
 }
 
+// PatchBootOverride updates BootTarget under If-Match ETag and session-slot guards.
 func PatchBootOverride(
 	ctx context.Context,
 	bmc *SimulatedBMC,
@@ -1584,6 +1595,7 @@ func PatchBootOverride(
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	_, _, _, _ = bmc, expectedETag, bootTarget, taskStates
 	return "", ErrTaskFailed
 }
 """,
@@ -1598,9 +1610,10 @@ import (
 var (
 	ErrETagMismatch   = errors.New("HTTP 412 precondition failed")
 	ErrSlotsExhausted = errors.New("BMC session slots exhausted")
-	ErrTaskFailed     = errors.New("Redfish asynchronous task failed")
+	ErrTaskFailed     = errors.New("redfish asynchronous task failed")
 )
 
+// SimulatedBMC models a session-limited OpenBMC Redfish endpoint.
 type SimulatedBMC struct {
 	CurrentETag    string
 	MaxSlots       int
@@ -1609,6 +1622,7 @@ type SimulatedBMC struct {
 	rev            int
 }
 
+// PatchBootOverride updates BootTarget under If-Match ETag and session-slot guards.
 func PatchBootOverride(
 	ctx context.Context,
 	bmc *SimulatedBMC,
@@ -1650,31 +1664,35 @@ func PatchBootOverride(
 	}
 	bmc.rev++
 	bmc.BootTarget = bootTarget
-	bmc.CurrentETag = fmt.Sprintf("W/\"rev-%d\"", bmc.rev+1)
+	bmc.CurrentETag = fmt.Sprintf(`W/"rev-%d"`, bmc.rev+1)
 	return bmc.CurrentETag, nil
 }
 """,
         test_go="""package kata
 
 import (
-	"context"
 	"errors"
 	"testing"
 )
 
 func TestPatchBootOverrideSessionTeardown(t *testing.T) {
-	ctx := context.Background()
-	bmc := &SimulatedBMC{CurrentETag: "W/\"rev-1\"", MaxSlots: 2}
+	ctx := t.Context()
+	bmc := &SimulatedBMC{CurrentETag: `W/"rev-1"`, MaxSlots: 2}
 
-	if _, err := PatchBootOverride(ctx, bmc, "W/\"stale\"", "UefiHttp", nil); !errors.Is(err, ErrETagMismatch) {
-		t.Fatalf("expected ErrETagMismatch, got %v", err)
+	if _, err := PatchBootOverride(ctx, bmc, `W/"stale"`, "UefiHttp", nil); !errors.Is(err, ErrETagMismatch) {
+		t.Fatalf("PatchBootOverride(stale ETag) err = %v, want %v", err, ErrETagMismatch)
 	}
 	if bmc.ActiveSessions != 0 {
-		t.Fatalf("session slot leaked after 412: %d", bmc.ActiveSessions)
+		t.Fatalf("bmc.ActiveSessions = %d after 412, want 0", bmc.ActiveSessions)
 	}
-	etag, err := PatchBootOverride(ctx, bmc, "W/\"rev-1\"", "UefiHttp", []string{"Running", "Completed"})
+	etag, err := PatchBootOverride(ctx, bmc, `W/"rev-1"`, "UefiHttp", []string{"Running", "Completed"})
 	if err != nil || etag == "" || bmc.ActiveSessions != 0 {
-		t.Fatalf("expected clean completion, got etag=%q err=%v sessions=%d", etag, err, bmc.ActiveSessions)
+		t.Fatalf(
+			"PatchBootOverride(valid) = (%q, %v), sessions=%d; want non-empty ETag, nil, sessions=0",
+			etag,
+			err,
+			bmc.ActiveSessions,
+		)
 	}
 }
 """,
@@ -1684,14 +1702,17 @@ func TestPatchBootOverrideSessionTeardown(t *testing.T) {
 
 import "errors"
 
+// ErrVaultCommitFailed reports an aborted control-plane secret store write.
 var ErrVaultCommitFailed = errors.New("secret store commit failed")
 
+// PingPongRotator manages dual-slot Admin_A / Admin_B BMC credentials.
 type PingPongRotator struct {
 	FlashSecrets map[string]string
 	VaultSecrets map[string]string
 	ActiveSlot   string
 }
 
+// NewPingPongRotator initializes both BMC flash and vault slots with seed.
 func NewPingPongRotator(seed string) *PingPongRotator {
 	return &PingPongRotator{
 		FlashSecrets: map[string]string{"Admin_A": seed, "Admin_B": seed},
@@ -1700,7 +1721,9 @@ func NewPingPongRotator(seed string) *PingPongRotator {
 	}
 }
 
+// RotateOnce rotates the standby BMC slot and promotes it only after vault commit.
 func (r *PingPongRotator) RotateOnce(nextSecret string, failVaultCommit bool) (string, error) {
+	_, _ = nextSecret, failVaultCommit
 	return r.ActiveSlot, ErrVaultCommitFailed
 }
 """,
@@ -1709,16 +1732,20 @@ func (r *PingPongRotator) RotateOnce(nextSecret string, failVaultCommit bool) (s
 import "errors"
 
 var (
+	// ErrVaultCommitFailed reports an aborted control-plane secret store write.
 	ErrVaultCommitFailed = errors.New("secret store commit failed")
-	ErrActiveDesync      = errors.New("active slot out of sync")
+	// ErrActiveDesync reports a mismatch between active flash and vault secrets.
+	ErrActiveDesync = errors.New("active slot out of sync")
 )
 
+// PingPongRotator manages dual-slot Admin_A / Admin_B BMC credentials.
 type PingPongRotator struct {
 	FlashSecrets map[string]string
 	VaultSecrets map[string]string
 	ActiveSlot   string
 }
 
+// NewPingPongRotator initializes both BMC flash and vault slots with seed.
 func NewPingPongRotator(seed string) *PingPongRotator {
 	return &PingPongRotator{
 		FlashSecrets: map[string]string{"Admin_A": seed, "Admin_B": seed},
@@ -1727,6 +1754,7 @@ func NewPingPongRotator(seed string) *PingPongRotator {
 	}
 }
 
+// RotateOnce rotates the standby BMC slot and promotes it only after vault commit.
 func (r *PingPongRotator) RotateOnce(nextSecret string, failVaultCommit bool) (string, error) {
 	if r.FlashSecrets[r.ActiveSlot] != r.VaultSecrets[r.ActiveSlot] {
 		return r.ActiveSlot, ErrActiveDesync
@@ -1752,14 +1780,18 @@ func TestPingPongMidFlightFailureSafety(t *testing.T) {
 	rot := NewPingPongRotator("seed-1")
 	slot, err := rot.RotateOnce("sec-2", false)
 	if err != nil || slot != "Admin_B" {
-		t.Fatalf("expected Admin_B, got %q err=%v", slot, err)
+		t.Fatalf(`RotateOnce(sec-2) = (%q, %v), want ("Admin_B", nil)`, slot, err)
 	}
 	_, err = rot.RotateOnce("sec-3-lost", true)
 	if err == nil || rot.ActiveSlot != "Admin_B" {
-		t.Fatalf("expected Admin_B preserved on mid-flight vault failure")
+		t.Fatalf(`RotateOnce(failVaultCommit) ActiveSlot = %q, err = %v; want "Admin_B", non-nil err`, rot.ActiveSlot, err)
 	}
 	if rot.FlashSecrets[rot.ActiveSlot] != rot.VaultSecrets[rot.ActiveSlot] {
-		t.Fatalf("lockout detected on active slot")
+		t.Fatalf(
+			"active slot flash=%q != vault=%q",
+			rot.FlashSecrets[rot.ActiveSlot],
+			rot.VaultSecrets[rot.ActiveSlot],
+		)
 	}
 }
 """,
@@ -1770,22 +1802,27 @@ func TestPingPongMidFlightFailureSafety(t *testing.T) {
 import "errors"
 
 var (
+	// ErrUnknownPort indicates an unmapped ToR Option 82 relay circuit.
 	ErrUnknownPort = errors.New("unregistered ToR relay port")
+	// ErrUnknownArch indicates an unsupported RFC 4578 Option 93 architecture code.
 	ErrUnknownArch = errors.New("unsupported RFC 4578 Option 93 code")
 )
 
+// BootDirective describes the resolved PXE/iPXE boot filename and DHCP options.
 type BootDirective struct {
 	RackID          string
 	BootFilename    string
 	NoPXEDHCPOpt176 uint8
 }
 
+// ResolveNetworkBoot resolves rack location and breaks iPXE chainload loops via Option 77.
 func ResolveNetworkBoot(
 	portToRack map[string]string,
 	portKey string,
 	opt93Arch uint16,
 	opt77UserClass string,
 ) (BootDirective, error) {
+	_, _, _, _ = portToRack, portKey, opt93Arch, opt77UserClass
 	return BootDirective{}, ErrUnknownArch
 }
 """,
@@ -1797,16 +1834,20 @@ import (
 )
 
 var (
+	// ErrUnknownPort indicates an unmapped ToR Option 82 relay circuit.
 	ErrUnknownPort = errors.New("unregistered ToR relay port")
+	// ErrUnknownArch indicates an unsupported RFC 4578 Option 93 architecture code.
 	ErrUnknownArch = errors.New("unsupported RFC 4578 Option 93 code")
 )
 
+// BootDirective describes the resolved PXE/iPXE boot filename and DHCP options.
 type BootDirective struct {
 	RackID          string
 	BootFilename    string
 	NoPXEDHCPOpt176 uint8
 }
 
+// ResolveNetworkBoot resolves rack location and breaks iPXE chainload loops via Option 77.
 func ResolveNetworkBoot(
 	portToRack map[string]string,
 	portKey string,
@@ -1847,11 +1888,11 @@ func TestResolveNetworkBootLoopBreaker(t *testing.T) {
 	topo := map[string]string{"tor1:eth4": "rack-gb200-01"}
 	d1, err := ResolveNetworkBoot(topo, "tor1:eth4", 0x000B, "")
 	if err != nil || d1.BootFilename != "arm64-efi/ipxe.efi" || d1.NoPXEDHCPOpt176 != 1 {
-		t.Fatalf("expected arm64 stage 1, got %+v err=%v", d1, err)
+		t.Fatalf("ResolveNetworkBoot(stage1) = (%+v, %v), want arm64-efi/ipxe.efi with opt176=1", d1, err)
 	}
 	d2, err := ResolveNetworkBoot(topo, "tor1:eth4", 0x000B, "iPXE")
 	if err != nil || !strings.HasPrefix(d2.BootFilename, "http://") {
-		t.Fatalf("expected Option 77 HTTP boot script, got %+v err=%v", d2, err)
+		t.Fatalf("ResolveNetworkBoot(iPXE) = (%+v, %v), want http:// boot script", d2, err)
 	}
 }
 """,
@@ -1859,6 +1900,7 @@ func TestResolveNetworkBootLoopBreaker(t *testing.T) {
     "nccl-busbw-dcgm-health-gate": GoKataTemplate(
         stub_go="""package kata
 
+// NodeSample captures collective NCCL telemetry and DCGM/PCIe hardware counters.
 type NodeSample struct {
 	AlgBWGBps          float64
 	NumRanks           int
@@ -1871,12 +1913,15 @@ type NodeSample struct {
 	RemapFailure       bool
 }
 
+// EvaluateHealthGate computes NCCL bus bandwidth and returns the Soperator health verdict.
 func EvaluateHealthGate(s NodeSample) (float64, string) {
+	_ = s
 	return 0, "UNKNOWN"
 }
 """,
         reference_go="""package kata
 
+// NodeSample captures collective NCCL telemetry and DCGM/PCIe hardware counters.
 type NodeSample struct {
 	AlgBWGBps          float64
 	NumRanks           int
@@ -1889,6 +1934,7 @@ type NodeSample struct {
 	RemapFailure       bool
 }
 
+// EvaluateHealthGate computes NCCL bus bandwidth and returns the Soperator health verdict.
 func EvaluateHealthGate(s NodeSample) (float64, string) {
 	n := float64(s.NumRanks)
 	factor := (n - 1.0) / n
@@ -1920,11 +1966,11 @@ func TestEvaluateHealthGate400Gvs800G(t *testing.T) {
 	}
 	bw, status := EvaluateHealthGate(s)
 	if status != "HEALTHY" || bw != 376.25 {
-		t.Fatalf("expected HEALTHY 376.25, got %v %q", bw, status)
+		t.Fatalf(`EvaluateHealthGate(400G) = (%v, %q), want (376.25, "HEALTHY")`, bw, status)
 	}
 	s.FabricLineRateGBps = 800.0
 	if _, status800 := EvaluateHealthGate(s); status800 != "[node_problem]" {
-		t.Fatalf("expected [node_problem] on degraded 800G, got %q", status800)
+		t.Fatalf(`EvaluateHealthGate(800G) status = %q, want "[node_problem]"`, status800)
 	}
 }
 """,
@@ -1932,26 +1978,33 @@ func TestEvaluateHealthGate400Gvs800G(t *testing.T) {
     "keyset-cursor-lsm-amplification": GoKataTemplate(
         stub_go="""package kata
 
+// EventRow represents an audit log record ordered descending by (CreatedAtMS, EventID).
 type EventRow struct {
 	CreatedAtMS int64
 	EventID     string
 }
 
+// PaginateKeysetDesc returns up to limit rows strictly older than cursor in O(log N + limit).
 func PaginateKeysetDesc(rows []EventRow, limit int, cursor *EventRow) []EventRow {
+	_, _, _ = rows, limit, cursor
 	return nil
 }
 
+// NeedsBackgroundCompaction reports whether tombstone bloat or SSTable fanout requires compaction.
 func NeedsBackgroundCompaction(liveBytes uint64, tombstoneBytes uint64, sstableFanout int) bool {
+	_, _, _ = liveBytes, tombstoneBytes, sstableFanout
 	return false
 }
 """,
         reference_go="""package kata
 
+// EventRow represents an audit log record ordered descending by (CreatedAtMS, EventID).
 type EventRow struct {
 	CreatedAtMS int64
 	EventID     string
 }
 
+// PaginateKeysetDesc returns up to limit rows strictly older than cursor in O(log N + limit).
 func PaginateKeysetDesc(rows []EventRow, limit int, cursor *EventRow) []EventRow {
 	start := 0
 	if cursor != nil {
@@ -1973,10 +2026,11 @@ func PaginateKeysetDesc(rows []EventRow, limit int, cursor *EventRow) []EventRow
 		return nil
 	}
 	end := min(start+limit, len(rows))
-	// Three-index slice prevents caller append() from mutating backing array!
+	// Three-index slice prevents caller append() from mutating backing array.
 	return rows[start:end:end]
 }
 
+// NeedsBackgroundCompaction reports whether tombstone bloat or SSTable fanout requires compaction.
 func NeedsBackgroundCompaction(liveBytes uint64, tombstoneBytes uint64, sstableFanout int) bool {
 	total := liveBytes + tombstoneBytes
 	if total == 0 {
@@ -1991,18 +2045,17 @@ import "testing"
 
 func TestPaginateKeysetDescAndLSMCompaction(t *testing.T) {
 	rows := []EventRow{
-		{3000, "ev-9"},
-		{2000, "ev-8"},
-		{2000, "ev-4"},
-		{1000, "ev-1"},
+		{CreatedAtMS: 3000, EventID: "ev-9"},
+		{CreatedAtMS: 2000, EventID: "ev-8"},
+		{CreatedAtMS: 2000, EventID: "ev-4"},
+		{CreatedAtMS: 1000, EventID: "ev-1"},
 	}
-	cur := EventRow{2000, "ev-8"}
-	page := PaginateKeysetDesc(rows, 2, &cur)
+	page := PaginateKeysetDesc(rows, 2, new(EventRow{CreatedAtMS: 2000, EventID: "ev-8"}))
 	if len(page) != 2 || page[0].EventID != "ev-4" || page[1].EventID != "ev-1" {
-		t.Fatalf("unexpected page: %+v", page)
+		t.Fatalf("PaginateKeysetDesc() = %+v, want [ev-4 ev-1]", page)
 	}
 	if !NeedsBackgroundCompaction(700, 300, 8) {
-		t.Fatalf("expected 30%% tombstone ratio to schedule compaction")
+		t.Fatalf("NeedsBackgroundCompaction(700, 300, 8) = false, want true")
 	}
 }
 """,

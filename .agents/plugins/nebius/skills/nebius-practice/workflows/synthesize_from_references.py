@@ -1,6 +1,6 @@
 """Antigravity ``run_workflow`` script synthesizing labs & katas from references.
 
-Targets Python 3.15, ISO C23, ISO C++23, and Go 1.27+ (1.27.4 stable, ``go 1.27``).
+Targets Python 3.15, ISO C23, ISO C++23, and Go 1.27.4+ (``go 1.27.4``).
 Launch via Antigravity's ``run_workflow`` tool:
 
     run_workflow(
@@ -191,7 +191,7 @@ def _build_module_synthesis_prompt(
         "-> `verify_fix.sh` exits 1 -> `remediate_reference.sh --confirm-lab-vm` -> "
         "`verify_fix.sh` exits 0.\n"
         f"6. Author TDD-red kata bundles for languages [{langs_csv}] (targeting "
-        "Python 3.15, ISO C23, ISO C++23, and Go 1.27+ / 1.27.4 with `go 1.27` in "
+        "Python 3.15, ISO C23, ISO C++23, and Go 1.27.4+ with `go 1.27.4` in "
         f"`go.mod`) under `.agents/scratch/nebius_katas/{kata_id}-<lang>/`, verifying "
         "stubs fail tests cleanly (TDD-red) and `REFERENCE_SOLUTION.md` "
         "implementations pass 100%."

@@ -40,7 +40,7 @@ class ProblemMetadata(BaseModel):
 
     @property
     def slug_snake(self) -> str:
-        """Slug converted to snake_case for C++/Python/Rust file and target naming."""
+        """Slug converted to snake_case for C++/Python/Rust/Go file and target naming."""
         return self.slug.replace("-", "_")
 
     @property
@@ -78,6 +78,21 @@ class ProblemMetadata(BaseModel):
         """Canonical Rust test filename (e.g. 'add_two_numbers_test.rs')."""
         return f"{self.slug_snake}_test.rs"
 
+    @property
+    def go_package_name(self) -> str:
+        """Canonical lowercase single-word Go package name without underscores (e.g. 'addtwonumbers')."""
+        return self.slug.replace("-", "")
+
+    @property
+    def go_module_filename(self) -> str:
+        """Canonical Go source filename (e.g. 'add_two_numbers.go')."""
+        return f"{self.slug_snake}.go"
+
+    @property
+    def go_test_filename(self) -> str:
+        """Canonical Go test filename (e.g. 'add_two_numbers_test.go')."""
+        return f"{self.slug_snake}_test.go"
+
 
 class ProblemDetails(ProblemMetadata):
     """Full problem data including Markdown description, snippets, and test cases.
@@ -87,6 +102,7 @@ class ProblemDetails(ProblemMetadata):
         cpp_snippet: Official LeetCode C++ starter code snippet.
         python_snippet: Official LeetCode Python 3 starter code snippet (empty if unavailable).
         rust_snippet: Official LeetCode Rust starter code snippet (empty if unavailable).
+        go_snippet: Official LeetCode Go starter code snippet (empty if unavailable).
         sample_test_case: Raw default sample test case string.
         example_test_cases: Parsed example input test cases.
         constraints: Extracted problem constraints preserving mathematical formatting.
@@ -103,6 +119,10 @@ class ProblemDetails(ProblemMetadata):
     rust_snippet: str = Field(
         default="",
         description="Official LeetCode Rust starter code snippet",
+    )
+    go_snippet: str = Field(
+        default="",
+        description="Official LeetCode Go starter code snippet",
     )
     sample_test_case: str = Field(description="Raw default sample test case string")
     example_test_cases: list[str] = Field(

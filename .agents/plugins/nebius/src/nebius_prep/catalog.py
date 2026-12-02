@@ -29,10 +29,9 @@ _LANGUAGE_SUPPORT_NOTES: dict[TargetLanguage, str] = {
     "python": "Supported natively by /leetcode-setup (Python 3.15 + pytest 9+ under src/python/leet_code/).",
     "rust": "Supported natively by /leetcode-setup (Rust 1.100+ Ed. 2024 under src/rust/leet_code/).",
     "go": (
-        "Go 1.27+ (1.27.4) is supported immediately in nebius-coding-proctor live "
-        "browser-style drills and nebius-prep katas; /leetcode-setup currently "
-        "scaffolds cpp, python, and rust until the repository Go LeetCode track "
-        "is added."
+        "Supported natively by /leetcode-setup (Go 1.27+ / 1.27.4 under "
+        "src/go/leet_code/<slug_snake>/), nebius-coding-proctor, and "
+        "nebius-prep katas."
     ),
 }
 

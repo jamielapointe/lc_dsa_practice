@@ -175,6 +175,14 @@ def sample_graphql_question_detail_payload() -> dict[str, Any]:
                             "}"
                         ),
                     },
+                    {
+                        "langSlug": "golang",
+                        "code": (
+                            "func addTwoNumbers(l1 *ListNode, l2 *ListNode) *ListNode {\n"
+                            "    return nil\n"
+                            "}"
+                        ),
+                    },
                 ],
                 "sampleTestCase": "[2,4,3]\n[5,6,4]",
                 "exampleTestcaseList": ["[2,4,3]\n[5,6,4]", "[0]\n[0]"],

@@ -8,16 +8,17 @@ description: Generate and proctor Broken GCP VM Troubleshooting Labs, multi-lang
 Run hands-on infrastructure drills, TDD coding katas, background-agent material synthesis, and Socratic systems interrogation grounded in
 `.agents/plugins/nebius/skills/nebius-practice/references/*.md` and the `pixi run nebius-prep` CLI.
 
-> **Routing Note**: For timed Round 1 (60-min) / Round 2 (90-min) pure algorithmic LeetCode live-coding proctoring or `/leetcode-setup` scaffolding, pair this
-> skill with **`nebius-coding-proctor`** (using `pixi run nebius-prep recommend` or `pixi run nebius-prep mock-pair`).
+> **Routing Note**: For timed Round 1 (60-min) / Round 2 (90-min) pure algorithmic LeetCode live-coding proctoring or `/leetcode-setup` scaffolding across
+> `cpp`, `python`, `rust`, or `go` (`golang`), pair this skill with **`nebius-coding-proctor`** (using `pixi run nebius-prep recommend` or
+> `pixi run nebius-prep mock-pair`).
 
 ## Quick CLI Reference (`pixi run nebius-prep`)
 
 ```bash
 pixi run nebius-prep corpus-scan [--references-dir <dir>] [--json]
 pixi run nebius-prep list-problems [--round 1|2] [--category <cat>] [--language cpp|python|rust|go] [--free-only]
-pixi run nebius-prep recommend --round 2 --language python [--category <cat>] [--seed 42] [--free-only]
-pixi run nebius-prep mock-pair --language python [--seed 42] [--free-only]
+pixi run nebius-prep recommend --round 2 --language <cpp|python|rust|go> [--category <cat>] [--seed 42] [--free-only]
+pixi run nebius-prep mock-pair --language <cpp|python|rust|go> [--seed 42] [--free-only]
 pixi run nebius-prep list-labs [--json]
 pixi run nebius-prep generate-lab <lab-id> [--arch x86_64|arm64] [--output-dir <dir>]
 pixi run nebius-prep scaffold-custom-lab "<section-id-or-heading>" [--lab-id <id>] [--arch x86_64|arm64]

@@ -1,7 +1,7 @@
-# LeetCode Practice Antigravity Plugin (C++23, Python & Rust) and MCP Server
+# LeetCode Practice Antigravity Plugin (C++23, Python, Rust & Go) and MCP Server
 
-Automates setting up LeetCode DSA practice problems in modern **C++23** (CMake + Google Test), **Python 3.15** (pytest 9+), or **Rust 1.100+**
-(cargo test). The user must tell the skill which language to use (`cpp`, `python`, or `rust`).
+Automates setting up LeetCode DSA practice problems in modern **C++23** (CMake + Google Test), **Python 3.15** (pytest 9+), **Rust 1.100+** (cargo test), or
+**Go 1.27.4+** (`go test -race`). The user must tell the skill which language to use (`cpp`, `python`, `rust`, or `go`).
 
 ## Architecture
 
@@ -17,6 +17,7 @@ The plugin bundles a custom Python MCP server (`leetcode-mcp`) and the `leetcode
 │   ├── SKILL.md           # Language selection + shared workflow
 │   └── references/
 │       ├── cpp.md         # C++23 / CMake / Google Test templates
+│       ├── go.md          # Go 1.27.4+ / Google Go Styleguide / go test templates
 │       ├── python.md      # Python 3.15 / pytest 9+ templates
 │       └── rust.md        # Rust 1.100+ / cargo test templates
 ├── src/leetcode_mcp/      # MCP server (client.py, models.py, server.py, exceptions.py)
@@ -52,6 +53,7 @@ Output (`ProblemDetails`):
   "cpp_snippet": "/** ... */ class Solution ...",
   "python_snippet": "class Solution:\n    def addTwoNumbers(...) ...",
   "rust_snippet": "impl Solution {\n    pub fn add_two_numbers(...) ...\n}",
+  "go_snippet": "func addTwoNumbers(l1 *ListNode, l2 *ListNode) *ListNode {\n    ...\n}",
   "sample_test_case": "[2,4,3]\n[5,6,4]",
   "example_test_cases": ["[2,4,3]\n[5,6,4]"],
   "constraints": ["The number of nodes in each linked list is in the range [1, 100]."]
@@ -95,7 +97,7 @@ shell history:
 - Automatic `~/.env` / `~/.config/leetcode/credentials.env` credential resolution and live connection-pool hot-reload without restarting `leetcode-mcp`.
 - Cloudflare-resilient client: pooled `httpx.AsyncClient`, PEP 814 `frozendict` headers, `asyncio.timeout`, exponential backoff on HTTP 429/5xx.
 - Mathematical exponent preservation (`<sup>4</sup>` becomes `^4`) and clean HTML to Markdown conversion.
-- C++23, Python 3.15, and Rust starter snippets are returned (`cpp_snippet`, `python_snippet`, `rust_snippet`).
+- C++23, Python 3.15, Rust 1.100+, and Go 1.27.4+ starter snippets are returned (`cpp_snippet`, `python_snippet`, `rust_snippet`, `go_snippet`).
 - Strict stdio protocol compliance: `structlog` JSON logs go strictly to `stderr` (`0` bytes on `stdout`), and secret cookie values never appear in logs or
   errors.
 

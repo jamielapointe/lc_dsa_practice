@@ -15,7 +15,7 @@ interviews, and Senior/Staff infrastructure scale-up follow-ups.
 - **Proctor Rubric & Language Checklists**: [references/proctor-rubric-and-traps.md](references/proctor-rubric-and-traps.md) (0-4 scoring rubric, automatic
   rejection triggers, Socratic dry-run prompt templates, and Python 3.15, Go 1.27+ (`1.27.4`), C++23, ISO C23, and Rust 1.100+ review checklists).
 - **Sibling Skills**: `leetcode-setup` (`.agents/plugins/leetcode/skills/leetcode-setup/SKILL.md`), `nebius-practice`
-  (`.agents/plugins/nebius/skills/nebius-practice/SKILL.md`), `systems-setup`, `python-pro`, `cpp-pro`, `c-pro`, and `rust-pro`.
+  (`.agents/plugins/nebius/skills/nebius-practice/SKILL.md`), `systems-setup`, `python-pro`, `go-pro`, `cpp-pro`, `c-pro`, and `rust-pro`.
 
 ## When to Use
 
@@ -48,16 +48,14 @@ Use this mode when the user wants a TDD-red problem scaffolded inside `lc_dsa_pr
 
 ### Step 1: Confirm Target Language (REQUIRED)
 
-`leetcode-setup` requires an explicit repository track language: **`cpp`** (C++23), **`python`** (Python 3.15), or **`rust`** (Rust 1.100+, Edition 2024).
+`leetcode-setup` requires an explicit repository track language: **`cpp`** (C++23), **`python`** (Python 3.15), **`rust`** (Rust 1.100+, Edition 2024), or
+**`go`** (`golang`, Go 1.27.4+ under `src/go/leet_code/<slug_snake>/`).
 
-- **Missing language**: STOP and ask the user whether they want `cpp`, `python`, or `rust`. Never guess or default.
-- **Go (`go` / `golang`) requests**: Explain that `leetcode-setup` currently scaffolds `cpp`, `python`, and `rust` tracks in the root workspace. Offer two
-  immediate Go paths today:
-  1. Run **Mode 2** right now in **Go 1.27+** (`1.27.4`) using the official LeetCode `golang` function signature, or
-  2. Generate a standalone Go 1.27+ TDD-red package (`go.mod` targeting `go 1.27` + `kata.go` + `kata_test.go`) via
-     `pixi run nebius-prep generate-kata <kata-id> --lang go`.
-  Once the planned root `go` track (`src/go/leet_code/`, `go_snippet` in `leetcode-mcp`, and `references/go.md` in `leetcode-setup`) is added, route `go`
-  through Step 3 identically to `cpp`, `python`, and `rust`.
+- **Missing language**: STOP and ask the user whether they want `cpp`, `python`, `rust`, or `go` (`golang`). Never guess or default.
+- **Direct Step 3 routing**: Route `cpp`, `python`, `rust`, and `go` (`golang`) directly through Step 2 and Step 3 (`leetcode-setup` + `leetcode` MCP
+  `get_problem`, using `go_snippet` and `references/go.md` for Go). If a concurrency entry omits a starter snippet in the chosen language, derive the
+  idiomatic signature from `cpp_snippet` and `description_markdown` per `leetcode-setup`, or pair with
+  `pixi run nebius-prep generate-kata <kata-id> --lang go`.
 
 ### Step 2: Select a Curated Nebius Problem (Free & LeetCode Premium)
 

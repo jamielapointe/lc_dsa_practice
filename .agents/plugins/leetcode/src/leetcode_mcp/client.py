@@ -752,6 +752,7 @@ class LeetCodeClient:
         cpp_code = snippets_by_lang.get("cpp", "")
         python_code = snippets_by_lang.get("python3", "")
         rust_code = snippets_by_lang.get("rust", "")
+        go_code = snippets_by_lang.get("golang", "")
         topic_tags = [
             str(tag["name"])
             for tag in (question.get("topicTags") or [])
@@ -768,6 +769,7 @@ class LeetCodeClient:
             cpp_snippet=cpp_code,
             python_snippet=python_code,
             rust_snippet=rust_code,
+            go_snippet=go_code,
             sample_test_case=str(question.get("sampleTestCase") or ""),
             example_test_cases=[
                 str(tc) for tc in (question.get("exampleTestcaseList") or [])
