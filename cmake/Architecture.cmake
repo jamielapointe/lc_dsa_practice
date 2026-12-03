@@ -255,7 +255,7 @@ block(SCOPE_FOR VARIABLES POLICIES DIAGNOSTICS PROPAGATE SYSTEMS_POSIX_SUPPORTED
                 #error \"RVV 1.0 intrinsics required\"
                 #endif
                 int main() {
-                    std::size_t vl = __riscv_vsetvl_e32m1(4);
+                    size_t vl = __riscv_vsetvl_e32m1(4);
                     vfloat32m1_t a = __riscv_vfmv_v_f_f32m1(1.0F, vl);
                     vfloat32m1_t b = __riscv_vfadd_vv_f32m1(a, a, vl);
                     return static_cast<int>(__riscv_vfmv_f_s_f32m1_f32(b));

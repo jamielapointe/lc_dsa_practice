@@ -11,7 +11,10 @@ if(DEFINED PROJECT_SPDX_LICENSE AND NOT "${PROJECT_SPDX_LICENSE}" STREQUAL "")
     set(_common_spdx_license "${PROJECT_SPDX_LICENSE}")
 endif()
 
-set(COMMON_HEADERS "${PROJECT_SOURCE_DIR}/src/include/common/math_extra.hpp")
+set(COMMON_HEADERS
+    "${PROJECT_SOURCE_DIR}/src/include/common/fixed_ring_buffer.hpp"
+    "${PROJECT_SOURCE_DIR}/src/include/common/math_extra.hpp"
+)
 
 if(CMAKE_CXX_CLANG_TIDY)
     set(CMAKE_CXX_CLANG_TIDY "${CMAKE_CXX_CLANG_TIDY};--header-filter=.*/src/include/common/.*")
