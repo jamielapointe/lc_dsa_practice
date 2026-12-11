@@ -856,7 +856,7 @@ def _deterministic_order(
     )
 
 
-def recommend_problems(  # ruff: ignore[too-many-arguments]
+def recommend_problems(  # ruff: ignore[too-many-parameters]
     *,
     interview_round: InterviewRound | None = None,
     category: ProblemCategory | None = None,

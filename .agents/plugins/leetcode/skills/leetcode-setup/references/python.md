@@ -24,7 +24,7 @@ Reference examples to imitate: `src/python/leet_code/two_sum.py`, `src/python/le
    - **Idiomatic Python**: a fully typed function or class with `snake_case` names, Google-style docstrings (`Args`/`Returns`/`Raises`/`Examples`), and
      `ValueError` for invalid input.
    - **LeetCode wrapper**: `class Solution:` with the official method name and signature taken from `python_snippet` (for example
-     `def twoSum(self, nums: list[int], target: int) -> list[int]:  # ruff: ignore[invalid-function-name, no-self-use]`), delegating to the idiomatic
+     `def twoSum(self, nums: list[int], target: int) -> list[int]:  # ruff: ignore[non-lowercase-function-name, unused-self]`), delegating to the idiomatic
      function. For design problems (a class like `LRUCache`) provide one idiomatic `CapWords` class and a compatibility alias with the official name, as in
      `lru_cache.py`.
 4. Stub body returns a clean dummy of the declared type (`0`, `False`, `[]`, `None`, ...). Acknowledge unused parameters with `del a, b` to keep strict

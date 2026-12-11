@@ -550,7 +550,7 @@ def _maybe_promote_baseline(
         )
 
 
-def run_benchmark_suite(  # ruff: ignore[too-many-arguments, too-many-positional-arguments]
+def run_benchmark_suite(  # ruff: ignore[too-many-parameters, too-many-positional-parameters]
     experiment: str = "flip_bitmap_unaligned",
     mode: str = "fast-screen",
     repetitions: int | None = None,

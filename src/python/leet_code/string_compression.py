@@ -104,7 +104,7 @@ def compress_chars(
 class Solution:
     """LeetCode compatibility wrapper matching the official Python 3 signature."""
 
-    def compress(  # ruff: ignore[no-self-use] - Official LeetCode API.
+    def compress(  # ruff: ignore[unused-self] - Official LeetCode API.
         self,
         chars: list[str],
     ) -> int:

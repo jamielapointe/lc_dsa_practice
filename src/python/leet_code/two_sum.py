@@ -66,7 +66,7 @@ def two_sum(nums: Sequence[int], target: int) -> IndexPair:
 class Solution:
     """LeetCode compatibility wrapper matching the official Python 3 signature."""
 
-    def twoSum(  # ruff: ignore[invalid-function-name, no-self-use] - LeetCode API.
+    def twoSum(  # ruff: ignore[non-lowercase-function-name, unused-self] - LeetCode API.
         self,
         nums: list[int],
         target: int,

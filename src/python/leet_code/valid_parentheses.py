@@ -79,7 +79,7 @@ def valid_parentheses(s: str) -> bool:
 class Solution:
     """LeetCode compatibility wrapper matching the official Python 3 signature."""
 
-    def isValid(  # ruff: ignore[invalid-function-name, no-self-use]
+    def isValid(  # ruff: ignore[non-lowercase-function-name, unused-self]
         self,
         s: str,
     ) -> bool:
