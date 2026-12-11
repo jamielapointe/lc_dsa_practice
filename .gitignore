@@ -128,9 +128,11 @@ htmlcov/
 # Benchmark Telemetry and Reports
 data/
 
-# direnv
-.envrc
+# direnv & local environment overrides / secrets
+.direnv/
+.envrc.local
 .env
+.env.*
 
 # Operating System & IDE Metadata
 .DS_Store

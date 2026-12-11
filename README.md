@@ -51,6 +51,9 @@ pixi run test          # C++ (dev-debug preset), Go, Python, and Rust tests
 pixi run pre-commit    # every formatter, linter, and security hook
 ```
 
+Optional auto-activation: install [direnv](https://direnv.net) `>= 2.38.2` (`pixi global install direnv`) and run `direnv allow` (re-run after reviewing
+`pixi.toml` or `pixi.lock` updates). Put machine-local overrides or opt-in `.env` loading in gitignored `.envrc.local`.
+
 ## Task catalog
 
 All operations go through `pixi run <task>`; nothing needs a global install.
@@ -119,6 +122,7 @@ pixi run pre-commit           # prek over the whole tree
 
 ```text
 .
+├── .envrc                         # direnv (>= 2.38.2) Pixi auto-activation via layout pixi (overrides in .envrc.local)
 ├── AGENTS.md                      # Agent guide (read this first when automating)
 ├── CMakeLists.txt, CMakePresets.json, cmake/ # CMake 4.5+ (CPS PACKAGE_INFO + SPDX 3.0.1 SBOM), Schema v11 presets, toolchains/
 ├── go.mod                         # Go 1.27.4 root module (github.com/jamielapointe/lc_dsa_practice, zero external deps)

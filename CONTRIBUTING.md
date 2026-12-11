@@ -11,6 +11,9 @@ This guide covers the development workflow, security policies, and dependency ma
    pixi run test
    ```
 
+   For optional shell auto-activation, install [direnv](https://direnv.net) `>= 2.38.2` (`pixi global install direnv`) and run `direnv allow` against the
+   tracked `.envrc` (re-run after reviewing `pixi.toml` or `pixi.lock` changes); place machine-local overrides in gitignored `.envrc.local`.
+
 2. **Pre-commit verification**: `prek` hooks enforce formatting, static analysis, secret scanning, and workflow security:
 
    ```bash
