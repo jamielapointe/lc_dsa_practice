@@ -21,7 +21,8 @@ Top-level layout:
 
 - Build & env: `CMakeLists.txt` (`BUILD_LEET_CODE`, `BUILD_SYSTEMS`, `BUILD_INTEROP`, `BUILD_EXAMPLES`, `BUILD_BENCHMARKS`, `INSTALL_LC_DSA`),
   `CMakePresets.json` (Schema v11), `cmake/`, `Cargo.toml` (`resolver = "3"`, Ed. 2024, `rust-version = "1.100"`), `rustfmt.toml`, `clippy.toml`,
-  `.cargo/config.toml`, `go.mod` (`module github.com/jamielapointe/lc_dsa_practice`, `go 1.27.4`), `pixi.toml`, `pyproject.toml`, `pixi.lock`.
+  `.cargo/config.toml`, `go.mod` (`module github.com/jamielapointe/lc_dsa_practice`, `go 1.27.4`), `pixi.toml`, `pyproject.toml`, `pixi.lock`, `.envrc`
+  (`direnv >= 2.38.2` `layout pixi`; local overrides in gitignored `.envrc.local`).
 - Code, docs & tooling: `src/`, `test/`, `examples/{cpp,c}/systems/`, `examples/go/`, `examples/interop/crubit/`, `benchmarks/{cpp,c}/systems/`,
   `docs/{systems/,interop/crubit.md}`, `notebooks/benchmark_telemetry_explorer.py` (Marimo `0.25.2+`), `scripts/{benchmarks,ci,crubit,examples}/`.
 - Automation: `.agents/{rules/,plugins/{leetcode,nebius,systems}/,skills/{optimization-loop,rust-systems-tdd-coach}/}`,
