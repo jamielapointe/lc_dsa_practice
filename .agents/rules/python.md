@@ -25,8 +25,8 @@ globs: "src/python/**/*.py, test/python/**/*.py, scripts/**/*.py, notebooks/**/*
   activation sets `PYTHONPATH` (`src/python`, `.agents/plugins/leetcode/src`, `.agents/plugins/nebius/src`, repo root).
 - Reuse shared helpers in `src/python/leet_code/utility.py` (such as `is_sorted`) rather than duplicating logic across modules.
 - Public contract: expose an idiomatic, fully typed `snake_case` API (Google docstrings, `ValueError` on invalid input) **and** the LeetCode compatibility
-  wrapper `class Solution` with the official method name (suppress `invalid-function-name` on that method line via `# noqa: invalid-function-name`). Design
-  problems expose a `CapWords` class plus an official-name alias (see `two_sum.py` and `lru_cache.py` as references).
+  wrapper `class Solution` with the official method name (suppress `non-lowercase-function-name` on that method line via `# noqa: non-lowercase-function-name`).
+  Design problems expose a `CapWords` class plus an official-name alias (see `two_sum.py` and `lru_cache.py` as references).
 - Never raise `NotImplementedError` in TDD-red stubs; the red state comes from failing test assertions on clean dummy returns.
 - 4 test tiers under `pytest 9+` (`strict = true`, `--doctest-modules`, `filterwarnings = ["error"]`, `pytest-randomly` shuffling):
   - Tier 1: canonical examples.

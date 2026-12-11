@@ -150,7 +150,7 @@ class _PlotlyFigure(Protocol):
 
 
 class _PlotlyGoModule(Protocol):
-    def Bar(  # ruff: ignore[invalid-function-name]
+    def Bar(  # ruff: ignore[non-lowercase-function-name]
         self,
         *,
         name: str,
@@ -160,7 +160,7 @@ class _PlotlyGoModule(Protocol):
         error_y: dict[str, object] | None = None,
     ) -> _PlotlyTrace: ...
 
-    def Scatter(  # ruff: ignore[invalid-function-name]
+    def Scatter(  # ruff: ignore[non-lowercase-function-name]
         self,
         *,
         name: str,

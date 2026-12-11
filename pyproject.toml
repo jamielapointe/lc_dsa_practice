@@ -34,7 +34,7 @@ dev = [
 lint = [
   "gersemi>=0.29.2",
   "marimo>=0.26.0",
-  "ruff>=0.17.6",
+  "ruff>=0.17.7",
   "rumdl>=0.3.10",
   "tombi>=1.11.2",
 ]
@@ -281,7 +281,7 @@ lines-after-imports = 2
 
 [tool.ruff.lint.per-file-ignores]
 ".agents/plugins/leetcode/src/leetcode_mcp/client.py" = [
-  "docstring-extraneous-exception",
+  "extraneous-docstring-exception",
   "suspicious-non-cryptographic-random-usage",
 ]
 ".agents/plugins/leetcode/src/leetcode_mcp/server.py" = [
@@ -289,31 +289,31 @@ lines-after-imports = 2
 ]
 ".agents/plugins/leetcode/tests/**" = [
   "assert",
-  "docstring-missing-returns",
-  "docstring-missing-yields",
+  "missing-docstring-returns-section",
+  "missing-docstring-yields-section",
   "magic-value-comparison",
-  "no-self-use",
   "suspicious-non-cryptographic-random-usage",
   "typing-only-first-party-import",
   "undocumented-public-method",
+  "unused-self",
 ]
 ".agents/plugins/nebius/tests/**" = [
   "assert",
-  "docstring-missing-returns",
-  "docstring-missing-yields",
+  "missing-docstring-returns-section",
+  "missing-docstring-yields-section",
   "magic-value-comparison",
-  "no-self-use",
   "start-process-with-partial-path",
   "subprocess-without-shell-equals-true",
   "suspicious-non-cryptographic-random-usage",
   "suspicious-subprocess-import",
   "typing-only-first-party-import",
   "undocumented-public-method",
+  "unused-self",
 ]
 "notebooks/**" = [
   "import-outside-top-level",
   "magic-value-comparison",
-  "too-many-arguments",
+  "too-many-parameters",
   "too-many-locals",
   "too-many-statements",
   "used-dummy-variable",
@@ -332,8 +332,8 @@ lines-after-imports = 2
 "test/**" = [
   "assert",
   "magic-value-comparison",
-  "no-self-use",
   "suspicious-non-cryptographic-random-usage",
+  "unused-self",
 ]
 
 [tool.ruff.lint.pydocstyle]

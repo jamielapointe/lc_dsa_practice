@@ -122,7 +122,7 @@ def merge_sorted_array(
 class Solution:
     """LeetCode compatibility wrapper matching the official Python 3 signature."""
 
-    def merge(  # ruff: ignore[no-self-use] - Official LeetCode API.
+    def merge(  # ruff: ignore[unused-self] - Official LeetCode API.
         self,
         nums1: list[int],
         m: int,

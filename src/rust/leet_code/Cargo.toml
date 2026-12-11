@@ -37,6 +37,10 @@ path = "../../../test/rust/leet_code/kth_largest_element_in_a_stream_test.rs"
 name = "number_of_recent_calls_test"
 path = "../../../test/rust/leet_code/number_of_recent_calls_test.rs"
 
+[[test]]
+name = "string_compression_test"
+path = "../../../test/rust/leet_code/string_compression_test.rs"
+
 [dependencies]
 thiserror = { workspace = true }
 

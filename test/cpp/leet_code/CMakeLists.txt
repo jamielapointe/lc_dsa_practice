@@ -107,3 +107,9 @@ add_project_test(
     SOURCES number_of_recent_calls_test.cpp
     LIBS leet_code::number_of_recent_calls
 )
+
+add_project_test(
+    string_compression_test
+    SOURCES string_compression_test.cpp
+    LIBS leet_code::string_compression
+)
