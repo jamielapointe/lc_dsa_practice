@@ -3,6 +3,7 @@
 import json
 import math
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -436,15 +437,15 @@ class TestReportGeneration:
         """Generates markdown report and verifies table structure and verdict."""
         mock_results = {
             "1366x768": BestResult(
-                p_better=0.9998,
-                p_same=0.0002,
-                p_worse=0.0000,
-                effect_size=-2.5,
-                hdi_95=(-16.0, -14.0),
-                baseline_mean=28450.0,
-                candidate_mean=24100.0,
-                relative_diff_percent=-15.29,
-                verdict="PROCEED_PROMOTE",
+                0.9998,
+                0.0002,
+                0.0,
+                -2.5,
+                (-16.0, -14.0),
+                28450.0,
+                24100.0,
+                -15.29,
+                "PROCEED_PROMOTE",
             )
         }
         meta = {
@@ -467,15 +468,15 @@ class TestReportGeneration:
         """Generates standalone Plotly HTML report and verifies document tags."""
         mock_results = {
             "1366x768": BestResult(
-                p_better=0.99,
-                p_same=0.01,
-                p_worse=0.00,
-                effect_size=-2.0,
-                hdi_95=(-15.0, -10.0),
-                baseline_mean=100.0,
-                candidate_mean=85.0,
-                relative_diff_percent=-15.0,
-                verdict="PROCEED_PROMOTE",
+                0.99,
+                0.01,
+                0.0,
+                -2.0,
+                (-15.0, -10.0),
+                100.0,
+                85.0,
+                -15.0,
+                "PROCEED_PROMOTE",
             )
         }
         raw_series = {
@@ -493,24 +494,21 @@ class TestReportGeneration:
         """Verifies generate_markdown_report reads repetitions and rope from meta['config']."""
         mock_results = {
             "1366x768": BestResult(
-                p_better=0.95,
-                p_same=0.05,
-                p_worse=0.00,
-                effect_size=-1.5,
-                hdi_95=(-6.0, -4.0),
-                baseline_mean=20000.0,
-                candidate_mean=19000.0,
-                relative_diff_percent=-5.0,
-                verdict="PROCEED_PROMOTE",
+                0.95,
+                0.05,
+                0.0,
+                -1.5,
+                (-6.0, -4.0),
+                20000.0,
+                19000.0,
+                -5.0,
+                "PROCEED_PROMOTE",
             )
         }
         meta: dict[str, Any] = {
             "experiment": "test_nested",
             "git_commit": "1234567890",
-            "config": {
-                "repetitions": 3,
-                "rope_percent": 5.0,
-            },
+            "config": {"repetitions": 3, "rope_percent": 5.0},
             "host": {"system": "Darwin", "machine": "arm64"},
         }
         report_path = tmp_path / "report.md"
@@ -957,7 +955,9 @@ class TestBayesianBestProperties:
         candidate: list[float],
     ) -> None:
         """BEST 95% HDI bounds are always finite and ordered low <= high."""
+        prev_recursion_limit = sys.getrecursionlimit()
         res = analyze_benchmark(baseline, candidate, rope_fraction=0.02)
+        assert sys.getrecursionlimit() == prev_recursion_limit
         low, high = res.hdi_95
         assert math.isfinite(low)
         assert math.isfinite(high)

@@ -411,6 +411,37 @@ def _robust_log_scale(log_y: NDArray[np.float64]) -> float:
     return max(mad_norm, sample_sd, _MIN_LOG_SCALE_FLOOR)
 
 
+def _load_mcmc_backends() -> tuple[object, object]:
+    """Materialize lazy ``pymc`` and ``nutpie`` imports without recursion-limit drift.
+
+    Returns:
+        Materialized ``(pymc, nutpie)`` module pair.
+    """
+    prev_limit = sys.getrecursionlimit()
+    try:
+        _ = (_pm.__name__, _nutpie.__name__)
+    finally:
+        sys.setrecursionlimit(prev_limit)
+    return _pm, _nutpie
+
+
+def _compile_nutpie_model(model: object) -> object:
+    """Compile a PyMC model via ``nutpie`` while preserving ``sys.getrecursionlimit``.
+
+    Returns:
+        Compiled ``nutpie`` model ready for ``with_data`` and ``sample``.
+    """
+    _, nutpie_obj = _load_mcmc_backends()
+    prev_limit = sys.getrecursionlimit()
+    try:
+        return cast(
+            "object",
+            cast("Any", nutpie_obj).compile_pymc_model(model, freeze_model=False),
+        )
+    finally:
+        sys.setrecursionlimit(prev_limit)
+
+
 @functools.lru_cache(maxsize=1)
 def _compile_two_group_log_student_t() -> object:
     """Compile and cache the two-group Log-Student-t PyMC model via ``nutpie``.
@@ -418,7 +449,7 @@ def _compile_two_group_log_student_t() -> object:
     Returns:
         Reusable ``nutpie`` compiled model.
     """
-    pm_any = cast("Any", _pm)
+    pm_any = cast("Any", _load_mcmc_backends()[0])
     with pm_any.Model() as model:
         g_idx = pm_any.Data("g_idx", np.array([0, 0, 1, 1], dtype=np.int64))
         z_obs = pm_any.Data("z_obs", np.array([-0.1, 0.1, -0.1, 0.1], dtype=np.float64))
@@ -435,9 +466,7 @@ def _compile_two_group_log_student_t() -> object:
         pm_any.StudentT(
             "obs", nu=nu, mu=mu_g[g_idx], sigma=sigma_g[g_idx], observed=z_obs
         )
-    return cast(
-        "object", cast("Any", _nutpie).compile_pymc_model(model, freeze_model=False)
-    )
+    return _compile_nutpie_model(model)
 
 
 @functools.lru_cache(maxsize=16)
@@ -447,13 +476,12 @@ def _compile_hierarchical_log_student_t(n_blocks: int) -> object:
     Returns:
         Reusable ``nutpie`` compiled model accepting ``g_idx``, ``b_idx``, ``z_obs``.
     """
-    pm_any = cast("Any", _pm)
+    pm_any = cast("Any", _load_mcmc_backends()[0])
     sign = np.array([[-0.5], [0.5]], dtype=np.float64)
     with pm_any.Model() as model:
         g_idx = pm_any.Data("g_idx", np.array([0, 0, 1, 1], dtype=np.int64))
         b_idx = pm_any.Data(
-            "b_idx",
-            np.array([0, 1 % n_blocks, 0, 1 % n_blocks], dtype=np.int64),
+            "b_idx", np.array([0, 1 % n_blocks, 0, 1 % n_blocks], dtype=np.int64)
         )
         z_obs = pm_any.Data("z_obs", np.array([-0.1, 0.1, -0.1, 0.1], dtype=np.float64))
         alpha_b = pm_any.Normal(
@@ -471,10 +499,7 @@ def _compile_hierarchical_log_student_t(n_blocks: int) -> object:
         sigma_gb = pm_any.Deterministic(
             "sigma_gb",
             pm_any.LogNormal(
-                "sigma_raw",
-                mu=0.0,
-                sigma=_PRIOR_LOG_SIGMA_SD,
-                shape=(2, n_blocks),
+                "sigma_raw", mu=0.0, sigma=_PRIOR_LOG_SIGMA_SD, shape=(2, n_blocks)
             )
             + _QUANTIZATION_SIGMA_FLOOR,
         )
@@ -489,9 +514,7 @@ def _compile_hierarchical_log_student_t(n_blocks: int) -> object:
             sigma=sigma_gb[g_idx, b_idx],
             observed=z_obs,
         )
-    return cast(
-        "object", cast("Any", _nutpie).compile_pymc_model(model, freeze_model=False)
-    )
+    return _compile_nutpie_model(model)
 
 
 def _compute_rope_probabilities(
@@ -622,20 +645,25 @@ def _run_nutpie_sampler(compiled: object, cfg: McmcSamplingConfig) -> object:
     Returns:
         Sampled multi-chain ``DataTree`` trace.
     """
-    return cast(
-        "object",
-        cast("Any", _nutpie).sample(
-            compiled,
-            draws=cfg.draws,
-            tune=cfg.tune,
-            chains=cfg.chains,
-            cores=cfg.cores,
-            seed=cfg.seed,
-            target_accept=cfg.target_accept,
-            progress_bar=False,
-            save_warmup=False,
-        ),
-    )
+    _, nutpie_obj = _load_mcmc_backends()
+    prev_limit = sys.getrecursionlimit()
+    try:
+        return cast(
+            "object",
+            cast("Any", nutpie_obj).sample(
+                compiled,
+                draws=cfg.draws,
+                tune=cfg.tune,
+                chains=cfg.chains,
+                cores=cfg.cores,
+                seed=cfg.seed,
+                target_accept=cfg.target_accept,
+                progress_bar=False,
+                save_warmup=False,
+            ),
+        )
+    finally:
+        sys.setrecursionlimit(prev_limit)
 
 
 def sample_two_group_log_student_t(
@@ -1025,23 +1053,9 @@ def results_to_dataframe(benchmark_results: Mapping[str, BestResult]) -> pl.Data
     records = [
         {
             "geometry": name,
-            "baseline_mean": res.baseline_mean,
-            "candidate_mean": res.candidate_mean,
-            "relative_diff_percent": res.relative_diff_percent,
+            **{k: v for k, v in asdict(res).items() if k != "hdi_95"},
             "hdi_95_low": res.hdi_95[0],
             "hdi_95_high": res.hdi_95[1],
-            "p_better": res.p_better,
-            "p_same": res.p_same,
-            "p_worse": res.p_worse,
-            "p_inconclusive": res.p_inconclusive,
-            "effect_size": res.effect_size,
-            "rhat": res.rhat,
-            "ess_bulk": res.ess_bulk,
-            "ess_tail": res.ess_tail,
-            "divergences": res.divergences,
-            "converged": res.converged,
-            "decision_valid": res.decision_valid,
-            "verdict": res.verdict,
         }
         for name, res in benchmark_results.items()
     ]
