@@ -6,7 +6,7 @@
 # verifies standalone compilation (CMAKE_VERIFY_INTERFACE_HEADER_SETS), runs clang-tidy against it,
 # and installs it into CPS PACKAGE_INFO / SPDX 3.0.1 SBOM exports.
 
-set(_common_spdx_license "Apache-2.0")
+set(_common_spdx_license "MIT")
 if(DEFINED PROJECT_SPDX_LICENSE AND NOT "${PROJECT_SPDX_LICENSE}" STREQUAL "")
     set(_common_spdx_license "${PROJECT_SPDX_LICENSE}")
 endif()

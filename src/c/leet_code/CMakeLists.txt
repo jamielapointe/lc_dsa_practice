@@ -16,7 +16,7 @@ function(leet_code_c_add_library name)
         set(ARG_HEADERS "${PROJECT_SOURCE_DIR}/src/include/leet_code/${name}.h")
     endif()
 
-    set(spdx_license "Apache-2.0")
+    set(spdx_license "MIT")
     if(DEFINED PROJECT_SPDX_LICENSE AND NOT "${PROJECT_SPDX_LICENSE}" STREQUAL "")
         set(spdx_license "${PROJECT_SPDX_LICENSE}")
     endif()

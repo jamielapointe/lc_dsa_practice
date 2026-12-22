@@ -5,7 +5,7 @@
 # SOURCES <name>.c [HEADERS ...] [PRIVATE_HEADERS ...] [LIBS ...]). Tests live in test/c/systems/
 # and link systems_c::<name>.
 
-set(_systems_c_spdx_license "Apache-2.0")
+set(_systems_c_spdx_license "MIT")
 if(DEFINED PROJECT_SPDX_LICENSE AND NOT "${PROJECT_SPDX_LICENSE}" STREQUAL "")
     set(_systems_c_spdx_license "${PROJECT_SPDX_LICENSE}")
 endif()
@@ -65,7 +65,7 @@ function(systems_c_add_library name)
         set(ARG_HEADERS "${PROJECT_SOURCE_DIR}/src/include/systems/${name}.h")
     endif()
 
-    set(spdx_license "Apache-2.0")
+    set(spdx_license "MIT")
     if(DEFINED PROJECT_SPDX_LICENSE AND NOT "${PROJECT_SPDX_LICENSE}" STREQUAL "")
         set(spdx_license "${PROJECT_SPDX_LICENSE}")
     endif()

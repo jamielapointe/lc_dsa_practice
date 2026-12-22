@@ -1,8 +1,8 @@
-# Mental Models & Rust Edition 2024 Systems Delta Guide
+# Mental Models & Systems Delta Guide (C++20/23, ISO C23 & Python 3.15)
 
 An architectural guide for senior systems architects, kernel engineers, and C/C++ veterans transitioning to modern Rust. This document bypasses introductory
-programming concepts and maps Rust's memory management, type system, and concurrency primitives directly to C++20/23, ISO C23, Python 3.15 internals, LLVM IR,
-and hardware execution models.
+programming concepts and maps Rust's memory management, type system, vtables, pinning, and error handling directly to C++20/23, ISO C23, Python 3.15 internals,
+LLVM IR, and hardware execution models. For Rust 1.100+ and Edition 2024 syntactic/compiler invariants, see [edition_2024.md](edition_2024.md).
 
 ---
 
@@ -271,231 +271,29 @@ Rust utilizes algebraic enums `Result<T, E>` returned directly through CPU regis
 The `?` operator is syntactic sugar for an explicit early return:
 
 ```rust
-// Rust:
 let frame = socket.read_frame()?;
-
-// Expands to:
-let frame = match socket.read_frame() {
-    Ok(val) => val,
-    Err(err) => return Err(From::from(err)),
-};
 ```
 
-This mirrors C++23 `std::expected<T, E>`, but provides seamless type conversion via the standard `From` trait and ergonomic early-exit syntax.
+This mirrors C++23 `std::expected<T, E>`, providing seamless conversion via `From` and zero-cost register branching.
 
 ### 6.3 Domain vs. Application Errors (`thiserror` vs. `anyhow`)
 
-1. **Domain / Library Errors (`thiserror`)**:
-   - Used in low-level drivers, protocols, and library crates.
+1. **Domain / Library Errors (`thiserror`)**: Strongly-typed, zero-allocation enums used in low-level drivers, protocols, and library crates:
 
-   - Strongly-typed, zero-allocation enums.
+   ```rust
+   #[derive(Debug, thiserror::Error)]
+   pub enum DmaError {
+       #[error("DMA allocation failed: requested {requested_bytes}B, available {available_bytes}B")]
+       OutOfMemory { requested_bytes: usize, available_bytes: usize },
+       #[error("Hardware buffer misalignment at physical address {0:#x}")]
+       UnalignedAddress(usize),
+   }
+   ```
 
-   - Implements `std::error::Error` and `Display` via declarative derive macros:
-
-     ```rust
-     #[derive(Debug, thiserror::Error)]
-     pub enum DmaError {
-         #[error("DMA allocation failed: requested {requested_bytes}B, available {available_bytes}B")]
-         OutOfMemory { requested_bytes: usize, available_bytes: usize },
-         #[error("Hardware buffer misalignment at physical address {0:#x}")]
-         UnalignedAddress(usize),
-     }
-     ```
-
-2. **Application / Orchestration Errors (`anyhow`)**:
-   - Used at application boundaries and high-level test harnesses.
-   - Dynamically boxed error container (`anyhow::Error` wrapping `Box<dyn Error>`).
-   - Supports arbitrary context attachment: `file.read_to_end(&mut buf).context("failed reading telemetry log")?`.
+2. **Application / Orchestration Errors (`anyhow`)**: Dynamically boxed error container (`anyhow::Error`) used strictly at high-level CLI or test-runner
+   boundaries.
 
 ---
 
-## 7. Rust 1.100+ & Edition 2024 Compiler Invariants
-
-To maintain strict alignment with this repository's toolchain (`rustc 1.100+`, `edition = "2024"`, `resolver = "3"`), all code must adhere to the following
-syntactic and semantic invariants:
-
-### 7.1 `unsafe extern "C"` Blocks
-
-In Edition 2024, declaring foreign function interfaces requires explicit `unsafe` qualification on the extern block:
-
-```rust
-// CORRECT (Edition 2024):
-unsafe extern "C" {
-    pub fn mmap(
-        addr: *mut libc::c_void,
-        len: libc::size_t,
-        prot: libc::c_int,
-        flags: libc::c_int,
-        fd: libc::c_int,
-        offset: libc::off_t,
-    ) -> *mut libc::c_void;
-
-    pub fn munmap(addr: *mut libc::c_void, len: libc::size_t) -> libc::c_int;
-}
-```
-
-### 7.2 `#[unsafe(no_mangle)]` Attributes
-
-Exporting symbols to the foreign linker without name mangling is an unsafe operation that requires the `#[unsafe(...)]` attribute wrapper:
-
-```rust
-// CORRECT (Edition 2024):
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn packet_engine_status(engine: *const HardwareEngine) -> i32 {
-    if engine.is_null() {
-        return -1;
-    }
-    // SAFETY: Verified non-null above and caller contract guarantees valid engine pointer.
-    unsafe { (*engine).status_flags }
-}
-```
-
-### 7.3 `#![deny(unsafe_op_in_unsafe_fn)]`
-
-Inside an `unsafe fn`, performing an unsafe operation now strictly requires an inner `unsafe {}` block and a detailed `// SAFETY:` rationale:
-
-```rust
-#![deny(unsafe_op_in_unsafe_fn)]
-
-/// Reads a 64-bit hardware register.
-///
-/// # Safety
-///
-/// `reg_addr` must be 8-byte aligned and map to valid MMIO address space.
-pub unsafe fn read_mmio_reg(reg_addr: *const u64) -> u64 {
-    // Inside an unsafe function, calling an unsafe operation STILL requires unsafe {}!
-    // SAFETY: Caller guarantees reg_addr is 8-byte aligned and within MMIO space.
-    unsafe { core::ptr::read_volatile(reg_addr) }
-}
-```
-
-### 7.4 Precise Capturing in `impl Trait` (`use<..>`)
-
-Edition 2024 introduces the `use<..>` lifetime capture syntax for return-position opaque types. This resolves lifetime over-capturing, allowing callers to
-drop or borrow parameters that are not captured by the returned iterator or future:
-
-```rust
-/// Returns an iterator borrowing strictly from `packet_buffer`.
-/// The lifetime `'ctx` is intentionally omitted from `use<'buf>`, allowing `_ctx` to be dropped immediately.
-pub fn parse_packets<'buf, 'ctx>(
-    packet_buffer: &'buf [u8],
-    _ctx: &'ctx ExecutionContext,
-) -> impl Iterator<Item = &'buf [u8]> + use<'buf> {
-    packet_buffer.chunks(64)
-}
-```
-
-### 7.5 Standard Concurrency Primitives (`std::sync::LazyLock`)
-
-Replace external dependencies (`lazy_static`, `once_cell`) with standard library `LazyLock`:
-
-```rust
-use std::sync::LazyLock;
-
-pub static HARDWARE_TOPOLOGY: LazyLock<CpuTopology> = LazyLock::new(|| {
-    CpuTopology::query_sysfs().unwrap_or_default()
-});
-```
-
-### 7.6 Raw Address-of Syntax (`&raw const` and `&raw mut`)
-
-In place of `core::ptr::addr_of!` and `addr_of_mut!`, Edition 2024 provides native language syntax to inspect the address of a field without creating an
-intermediate reference (which would trigger undefined behavior if the field is unaligned or uninitialized):
-
-```rust
-#[repr(C, packed)]
-pub struct PackedNetworkHeader {
-    pub flags: u8,
-    pub timestamp_ns: u64, // Unaligned!
-}
-
-pub fn get_timestamp_unaligned(header: &PackedNetworkHeader) -> u64 {
-    // &header.timestamp_ns would be INSTANT UNDEFINED BEHAVIOR because it is unaligned!
-    let raw_addr: *const u64 = &raw const header.timestamp_ns;
-    // SAFETY: read_unaligned safely reads byte-by-byte into a CPU register.
-    unsafe { raw_addr.read_unaligned() }
-}
-```
-
-### 7.7 Native Async Closures (`async ||` and `AsyncFn`)
-
-Rust Edition 2024 stabilizes native async closures (`async || { ... }` and `async move || { ... }`) alongside the `AsyncFn`, `AsyncFnMut`, and
-`AsyncFnOnce` trait hierarchy in `core::ops`. This eliminates a longstanding limitation in prior editions where closures returning async blocks could
-not borrow from closure arguments across `.await` points without resorting to heap-allocated `Box<dyn Future>` or impossible lifetime contortions.
-
-#### The Argument-Borrowing Limitation of Legacy `|| async { ... }`
-
-In prior editions, attempting to create an "async closure" required writing a synchronous closure that returned an `impl Future`:
-
-```rust
-// Legacy pattern (pre-Edition 2024):
-fn process_packets_legacy<F>(packets: &[Packet], mut handler: F)
-where
-    F: FnMut(&Packet) -> Pin<Box<dyn Future<Output = ()> + '_>>, // Boxing and lifetime contortions required!
-{
-    // ...
-}
-```
-
-The underlying mechanical constraint stems from the synchronous `Fn` trait signature: `fn call(&self, args: Args) -> Self::Output`.
-Because `Output` is an associated type on `Fn`, its lifetime cannot be parameterized by the ephemeral lifetime of `args` passed into an individual invocation of
-`call()`. If the returned async block attempts to borrow from a parameter across an `.await` point (e.g. `|pkt: &Packet| async { pkt.handle().await }`), the
-compiler rejects the code with `lifetime may not live long enough` because the returned future cannot borrow from the parameter beyond the synchronous call
-stack frame.
-
-#### Native Async Closures in Edition 2024
-
-Native async closures (`async |arg| { ... }`) are first-class compiler primitives whose returned futures are higher-ranked over the argument lifetimes. The
-future can hold borrows of closure parameters across `.await` suspension points:
-
-```rust
-use core::ops::AsyncFnMut;
-
-/// Higher-order async stream processor accepting a native async closure.
-pub async fn dispatch_stream<F>(batch: &[Packet], mut callback: F)
-where
-    F: AsyncFnMut(&Packet) -> bool, // Native async closure trait bound!
-{
-    for packet in batch {
-        // Native async closure: the future borrows `packet` across the .await suspension point!
-        let continue_processing: bool = callback(packet).await;
-        if !continue_processing {
-            break;
-        }
-    }
-}
-
-pub async fn run_hardware_pipeline(packets: &[Packet]) {
-    let mut processed_count: usize = 0;
-
-    // The native async closure captures `processed_count` mutably from the environment
-    // AND borrows ephemeral parameter `pkt` across .await points with zero heap allocation!
-    let handler = async |pkt: &Packet| -> bool {
-        pkt.dispatch_dma_async().await;
-        processed_count += 1;
-        true
-    };
-
-    dispatch_stream(packets, handler).await;
-}
-```
-
-#### The `core::ops` Trait Hierarchy
-
-Edition 2024 defines three dedicated traits in `core::ops` mirroring the synchronous closure hierarchy:
-
-1. **`AsyncFnOnce<Args>`**: An async callable that can be invoked at most once, consuming its captured environment (`async_call_once`).
-2. **`AsyncFnMut<Args>: AsyncFnOnce<Args>`**: An async callable that can be invoked repeatedly, mutably modifying its captured environment (`async_call_mut`).
-3. **`AsyncFn<Args>: AsyncFnMut<Args>`**: An async callable that can be invoked concurrently from multiple threads, immutably borrowing its environment
-   (`async_call`).
-
-Standard synchronous functions and closures returning futures (`Fn(Args) -> impl Future`) implement `AsyncFn` automatically, ensuring backward compatibility.
-
-#### Architectural Comparison: Systems Mental Models
-
-| Dimension | Rust Edition 2024 (`async \|\|`) | C++20 Coroutine Lambda | Python 3.15 Async Callable |
-| :--- | :--- | :--- | :--- |
-| **Syntax** | `async \|arg: &T\| { ... }` | `[capture](const T& arg) -> Task<R> { ... }` | `async def handler(arg): ...` (no `async lambda`) |
-| **Argument Lifetime Across Await** | **Statically Verified**: Borrow checker guarantees `arg` outlives the future's completion before caller drops it. | **Unchecked Dangling Hazard**: If lambda takes `const T&`, reference dangles if caller awaits after temporary is destroyed. | **Garbage Collected**: `PyObject*` refcount incremented; no dangling pointer hazard, but GC overhead. |
-| **State Machine Allocation** | **Zero-Heap**: Unboxed, stack-allocated state machine of compile-time known `sizeof` (zero allocation). | **Heap Allocated**: Coroutine frame allocated via `operator new` unless elided by HALO/ELID compiler optimizations. | **Heap Allocated**: Every coroutine is a heap-allocated `PyGenObject` on the Python heap. |
-| **Thread-Safety Proof** | Enforced at compile time via `Send` / `Sync` bounds on the closure and its returned future. | Developer-audited; data races and use-after-free across resumption points trigger undefined behavior. | GIL-dependent (free-threaded Python 3.15t requires explicit locks for shared mutable state). |
+See [Rust 1.100+ & Edition 2024 Compiler Invariants](edition_2024.md) for `unsafe extern "C"`, `#[unsafe(no_mangle)]`, `#![deny(unsafe_op_in_unsafe_fn)]`,
+`use<..>`, `LazyLock`, `&raw const` / `&raw mut`, and native `async ||` closures.

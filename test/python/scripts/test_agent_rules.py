@@ -1,13 +1,24 @@
-"""Validation suite for Antigravity 2.34.0 workspace rules and AGENTS.md.
+"""Validation suite for Antigravity 2.42.0 workspace customizations and AGENTS.md.
 
-Verifies repository compliance with Antigravity 2.34.0 rule discovery, frontmatter,
-glob portability, inline-include expansion, and byte-budget invariants:
-- Root ``AGENTS.md`` has no YAML frontmatter and stays well below the 24,000-byte cap.
-- ``.agents/rules/`` is a flat 1-level directory (no nested subdirectories).
+Verifies repository compliance with Antigravity 2.42.0 rule discovery, skill
+frontmatter, negative triggers, reference-shard byte budgets, glob portability,
+inline-include expansion, and retired track hygiene:
+- Root ``AGENTS.md`` has no YAML frontmatter, stays under the 10,000-byte target
+  (and well below the 24,000-byte hard cap), references root ``LICENSE``, and
+  aligns with global ``mimir-agent-kit/rules/AGENTS.md`` on ``github-mcp-server``
+  primary / ``gh`` CLI partner boundaries (no ``"Never use gh"`` contradiction).
+- ``.agents/rules/`` is a flat 1-level directory with ``.agents/rules/go.md``
+  and ``.agents/plugins/nebius`` absent.
 - No subfolder ``AGENTS.md`` or ``GEMINI.md`` files exist below workspace root.
 - Every ``.agents/rules/*.md`` file has valid YAML frontmatter, a valid ``trigger``,
   required ``description`` / ``globs`` fields, portable comma-separated globs without
   brace expansion, and expanded byte size strictly under 24,000 bytes.
+- Every ``.agents/**/SKILL.md`` file has valid YAML frontmatter (``name`` matching
+  parent directory, non-empty ``description``), an explicit case-insensitive
+  ``"Do NOT use for..."`` or ``"Don't use for..."`` negative trigger in
+  ``description``, and expanded byte size strictly under 14,000 bytes (within the
+  24,000-byte hard Antigravity cap).
+- Every ``.agents/**/references/**/*.md`` shard is strictly under 20,000 bytes.
 """
 
 import re
@@ -20,10 +31,14 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 AGENTS_MD_PATH = REPO_ROOT / "AGENTS.md"
-RULES_DIR = REPO_ROOT / ".agents" / "rules"
+AGENTS_DIR = REPO_ROOT / ".agents"
+RULES_DIR = AGENTS_DIR / "rules"
 
-ANTIGRAVITY_RULE_MAX_BYTES = 24_000
+ANTIGRAVITY_MAX_BYTES = 24_000
+AGENTS_MD_TARGET_MAX_BYTES = 10_000
 AGENTS_MD_MIN_HEADROOM_BYTES = 1_024
+SKILL_MD_TARGET_MAX_BYTES = 14_000
+REFERENCE_SHARD_MAX_BYTES = 20_000
 UTF8_BOM = b"\xef\xbb\xbf"
 
 VALID_TRIGGERS = frozenset({"always_on", "model_decision", "glob", "manual"})
@@ -31,11 +46,19 @@ EXPECTED_RULE_FILES = frozenset({
     "benchmarks.md",
     "cpp-and-c23.md",
     "crubit-interop.md",
-    "go.md",
     "python.md",
     "rust.md",
     "systems-engineering.md",
 })
+EPHEMERAL_AGENTS_SUBDIRS = frozenset({
+    "scratch",
+    "swarm",
+    "teamwork",
+    "tmp",
+    "workflows",
+})
+NEGATIVE_TRIGGER_SUBSTRINGS = ("do not use for", "don't use for")
+SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 SUBFOLDER_RULE_SCAN_ROOTS = (
     "src",
     "test",
@@ -49,6 +72,62 @@ SUBFOLDER_RULE_NAMES = frozenset({"AGENTS.md", "GEMINI.md"})
 FENCED_CODE_BLOCK_RE = re.compile(r"(?m)^```.*?^```[ \t]*$", re.DOTALL)
 INLINE_CODE_SPAN_RE = re.compile(r"`[^`\n]+`")
 INLINE_INCLUDE_RE = re.compile(r"@\[[^\]]*\]\(([^)]+)\)")
+
+
+def _is_ephemeral_agents_path(path: Path) -> bool:
+    """Checks whether ``path`` lies under an untracked/ephemeral ``.agents/`` folder.
+
+    Args:
+        path: Candidate path inside ``.agents/``.
+
+    Returns:
+        ``True`` if the immediate ``.agents/<subdir>`` segment is ephemeral.
+    """
+    rel_parts = path.relative_to(AGENTS_DIR).parts
+    return bool(rel_parts) and rel_parts[0] in EPHEMERAL_AGENTS_SUBDIRS
+
+
+def _discover_skill_files() -> list[Path]:
+    """Discovers all active ``.agents/**/SKILL.md`` files in deterministic order.
+
+    Returns:
+        Sorted list of ``SKILL.md`` paths under ``.agents/``.
+    """
+    if not AGENTS_DIR.is_dir():
+        return []
+    return sorted(
+        path
+        for path in AGENTS_DIR.rglob("SKILL.md")
+        if not _is_ephemeral_agents_path(path)
+    )
+
+
+def _discover_reference_files() -> list[Path]:
+    """Discovers all ``.agents/**/references/**/*.md`` shards in deterministic order.
+
+    Returns:
+        Sorted list of Markdown reference shard paths under ``.agents/``.
+    """
+    if not AGENTS_DIR.is_dir():
+        return []
+    return sorted(
+        path
+        for path in AGENTS_DIR.rglob("*.md")
+        if not _is_ephemeral_agents_path(path)
+        and "references" in path.relative_to(AGENTS_DIR).parts
+    )
+
+
+def _relative_repo_id(path: Path) -> str:
+    """Formats a repository-relative pytest parametrization identifier.
+
+    Args:
+        path: Absolute path inside ``REPO_ROOT``.
+
+    Returns:
+        POSIX-formatted relative path string.
+    """
+    return path.relative_to(REPO_ROOT).as_posix()
 
 
 def _split_frontmatter(text: str) -> tuple[dict[str, object] | None, str]:
@@ -215,7 +294,7 @@ def _validate_rule_document(
     content: bytes,
     base_dir: Path,
 ) -> dict[str, object]:
-    """Validates an Antigravity 2.34.0 ``.agents/rules/*.md`` document.
+    """Validates an Antigravity 2.42.0 ``.agents/rules/*.md`` document.
 
     Args:
         content: Raw file bytes of the rule document.
@@ -225,16 +304,16 @@ def _validate_rule_document(
         Validated frontmatter dictionary.
 
     Raises:
-        ValueError: If any Antigravity 2.34.0 rule invariant is violated.
+        ValueError: If any Antigravity 2.42.0 rule invariant is violated.
     """
     if content.startswith(UTF8_BOM):
         msg = "Rule file must not contain a UTF-8 BOM"
         raise ValueError(msg)
 
-    if len(content) >= ANTIGRAVITY_RULE_MAX_BYTES:
+    if len(content) >= ANTIGRAVITY_MAX_BYTES:
         msg = (
             f"Rule file size ({len(content)} bytes) must be strictly less than "
-            f"{ANTIGRAVITY_RULE_MAX_BYTES} bytes"
+            f"{ANTIGRAVITY_MAX_BYTES} bytes"
         )
         raise ValueError(msg)
 
@@ -259,22 +338,138 @@ def _validate_rule_document(
         _validate_glob_field(raw_globs)
 
     expanded_bytes = len(_expand_inline_includes(text, base_dir).encode("utf-8"))
-    if expanded_bytes >= ANTIGRAVITY_RULE_MAX_BYTES:
+    if expanded_bytes >= ANTIGRAVITY_MAX_BYTES:
         msg = (
             f"Expanded rule size ({expanded_bytes} bytes) exceeds "
-            f"{ANTIGRAVITY_RULE_MAX_BYTES}-byte Antigravity limit"
+            f"{ANTIGRAVITY_MAX_BYTES}-byte Antigravity limit"
         )
         raise ValueError(msg)
 
     return frontmatter
 
 
+def _validate_skill_document(
+    content: bytes,
+    base_dir: Path,
+    *,
+    expected_name: str | None = None,
+    max_target_bytes: int = SKILL_MD_TARGET_MAX_BYTES,
+) -> dict[str, object]:
+    """Validates an Antigravity 2.42.0 ``SKILL.md`` document and negative trigger.
+
+    Args:
+        content: Raw file bytes of ``SKILL.md``.
+        base_dir: Skill directory for resolving ``@[label](path)`` includes.
+        expected_name: Optional expected ``name`` matching the parent directory.
+        max_target_bytes: Repository per-skill byte ceiling (must be ``<= 24,000``).
+
+    Returns:
+        Validated frontmatter dictionary.
+
+    Raises:
+        ValueError: If frontmatter, negative trigger, or byte budgets fail.
+    """
+    if content.startswith(UTF8_BOM):
+        msg = "SKILL.md must not contain a UTF-8 BOM"
+        raise ValueError(msg)
+
+    if len(content) >= ANTIGRAVITY_MAX_BYTES:
+        msg = (
+            f"SKILL.md size ({len(content)} bytes) exceeds "
+            f"{ANTIGRAVITY_MAX_BYTES}-byte hard Antigravity cap"
+        )
+        raise ValueError(msg)
+
+    text = content.decode("utf-8")
+    frontmatter, _ = _split_frontmatter(text)
+    if frontmatter is None:
+        msg = "SKILL.md must begin with YAML frontmatter delimited by '---'"
+        raise ValueError(msg)
+
+    name = frontmatter.get("name")
+    if not isinstance(name, str) or not SKILL_NAME_RE.fullmatch(name):
+        msg = f"SKILL.md frontmatter 'name' must be lowercase hyphenated (got {name!r})"
+        raise ValueError(msg)
+
+    if expected_name is not None and name != expected_name:
+        msg = f"SKILL.md name {name!r} must match directory {expected_name!r}"
+        raise ValueError(msg)
+
+    description = frontmatter.get("description")
+    if not isinstance(description, str) or not description.strip():
+        msg = "SKILL.md frontmatter must include a non-empty string 'description'"
+        raise ValueError(msg)
+
+    normalized_desc = " ".join(description.lower().split())
+    if not any(token in normalized_desc for token in NEGATIVE_TRIGGER_SUBSTRINGS):
+        msg = (
+            f"SKILL.md ({name}) YAML 'description' must include an explicit "
+            "'Do NOT use for...' or \"Don't use for...\" negative trigger"
+        )
+        raise ValueError(msg)
+
+    expanded_bytes = len(_expand_inline_includes(text, base_dir).encode("utf-8"))
+    if expanded_bytes >= ANTIGRAVITY_MAX_BYTES:
+        msg = (
+            f"Expanded SKILL.md size ({expanded_bytes} bytes) exceeds "
+            f"{ANTIGRAVITY_MAX_BYTES}-byte hard Antigravity cap"
+        )
+        raise ValueError(msg)
+
+    if expanded_bytes >= max_target_bytes:
+        msg = (
+            f"Expanded SKILL.md size ({expanded_bytes} bytes) must stay strictly "
+            f"under {max_target_bytes} bytes via references/ sharding"
+        )
+        raise ValueError(msg)
+
+    return frontmatter
+
+
+def _validate_reference_shard(
+    content: bytes,
+    base_dir: Path,
+) -> int:
+    """Validates a ``.agents/**/references/**/*.md`` shard against the 20,000-byte cap.
+
+    Args:
+        content: Raw file bytes of the Markdown reference shard.
+        base_dir: Parent directory for resolving any ``@[label](path)`` includes.
+
+    Returns:
+        Expanded UTF-8 byte count of the shard.
+
+    Raises:
+        ValueError: If a UTF-8 BOM is present or the shard is ``>= 20,000`` bytes.
+    """
+    if content.startswith(UTF8_BOM):
+        msg = "Reference shard must not contain a UTF-8 BOM"
+        raise ValueError(msg)
+
+    if len(content) >= REFERENCE_SHARD_MAX_BYTES:
+        msg = (
+            f"Reference shard size ({len(content)} bytes) must be strictly less "
+            f"than {REFERENCE_SHARD_MAX_BYTES} bytes"
+        )
+        raise ValueError(msg)
+
+    text = content.decode("utf-8")
+    expanded_bytes = len(_expand_inline_includes(text, base_dir).encode("utf-8"))
+    if expanded_bytes >= REFERENCE_SHARD_MAX_BYTES:
+        msg = (
+            f"Expanded reference shard size ({expanded_bytes} bytes) must be "
+            f"strictly less than {REFERENCE_SHARD_MAX_BYTES} bytes"
+        )
+        raise ValueError(msg)
+    return expanded_bytes
+
+
 @pytest.mark.unit
 class TestRepositoryAgentRules:
-    """Verifies live repository AGENTS.md and .agents/rules/*.md invariants."""
+    """Verifies live repository AGENTS.md, rules, skills, and reference shards."""
 
     def test_agents_md_has_no_frontmatter_and_respects_budget(self) -> None:
-        """Verify root AGENTS.md is plain Markdown well under 24,000 bytes."""
+        """Verify root AGENTS.md is plain Markdown under 10,000 B (and < 24,000 B)."""
         assert AGENTS_MD_PATH.is_file(), "Root AGENTS.md must exist"
         raw_bytes = AGENTS_MD_PATH.read_bytes()
         assert not raw_bytes.startswith(UTF8_BOM), "AGENTS.md must not have a UTF-8 BOM"
@@ -286,14 +481,44 @@ class TestRepositoryAgentRules:
         expanded_bytes = len(
             _expand_inline_includes(text, AGENTS_MD_PATH.parent).encode("utf-8")
         )
-        assert expanded_bytes < ANTIGRAVITY_RULE_MAX_BYTES, (
+        assert expanded_bytes < ANTIGRAVITY_MAX_BYTES, (
             f"AGENTS.md expanded size ({expanded_bytes} bytes) exceeds "
-            f"{ANTIGRAVITY_RULE_MAX_BYTES} bytes"
+            f"{ANTIGRAVITY_MAX_BYTES} bytes"
         )
-        headroom = ANTIGRAVITY_RULE_MAX_BYTES - expanded_bytes
+        assert expanded_bytes < AGENTS_MD_TARGET_MAX_BYTES, (
+            f"AGENTS.md expanded size ({expanded_bytes} bytes) exceeds "
+            f"{AGENTS_MD_TARGET_MAX_BYTES}-byte always_on target"
+        )
+        headroom = ANTIGRAVITY_MAX_BYTES - expanded_bytes
         assert headroom >= AGENTS_MD_MIN_HEADROOM_BYTES, (
             f"AGENTS.md headroom ({headroom} bytes) is below "
             f"{AGENTS_MD_MIN_HEADROOM_BYTES} bytes"
+        )
+
+    def test_agents_md_aligns_github_mcp_gh_partner_and_mit_license(self) -> None:
+        """Verify AGENTS.md resolves the 'Never use gh' conflict and cites MIT LICENSE."""
+        text = AGENTS_MD_PATH.read_text(encoding="utf-8")
+        lower_text = text.lower()
+        assert "never use gh" not in lower_text, (
+            "AGENTS.md must not contradict global mimir-agent-kit/rules/AGENTS.md "
+            "with 'Never use gh'"
+        )
+        assert "github-mcp-server" in text
+        assert "mimir-agent-kit_github" in text
+        assert "--body-file -" in text
+        assert "LICENSE" in text
+        assert "MIT" in text
+
+    def test_retired_go_rule_is_absent(self) -> None:
+        """Verify retired .agents/rules/go.md rule has been removed."""
+        assert not (RULES_DIR / "go.md").exists(), (
+            ".agents/rules/go.md must not exist after Go track pruning"
+        )
+
+    def test_retired_nebius_plugin_is_absent(self) -> None:
+        """Verify retired .agents/plugins/nebius plugin directory does not exist."""
+        assert not (AGENTS_DIR / "plugins" / "nebius").exists(), (
+            ".agents/plugins/nebius must not exist after Nebius pruning"
         )
 
     def test_rules_directory_is_flat_one_level(self) -> None:
@@ -352,10 +577,50 @@ class TestRepositoryAgentRules:
                 f"AGENTS.md progressive-disclosure index must reference {relative_ref}"
             )
 
+    def test_discovers_workspace_skills_and_references(self) -> None:
+        """Verify skill and reference discovery finds active workspace files."""
+        assert _discover_skill_files(), "Expected at least one .agents/**/SKILL.md"
+        assert _discover_reference_files(), (
+            "Expected at least one .agents/**/references/*.md shard"
+        )
+
+    @pytest.mark.parametrize(
+        "skill_path",
+        _discover_skill_files(),
+        ids=_relative_repo_id,
+    )
+    def test_workspace_skill_passes_antigravity_contract(
+        self,
+        skill_path: Path,
+    ) -> None:
+        """Verify every .agents/**/SKILL.md is < 14,000 B (< 24,000 B) with negative trigger."""
+        frontmatter = _validate_skill_document(
+            skill_path.read_bytes(),
+            skill_path.parent,
+            expected_name=skill_path.parent.name,
+        )
+        assert frontmatter["name"] == skill_path.parent.name
+
+    @pytest.mark.parametrize(
+        "reference_path",
+        _discover_reference_files(),
+        ids=_relative_repo_id,
+    )
+    def test_skill_reference_shard_respects_budget(
+        self,
+        reference_path: Path,
+    ) -> None:
+        """Verify every .agents/**/references/**/*.md shard stays < 20,000 bytes."""
+        expanded_bytes = _validate_reference_shard(
+            reference_path.read_bytes(),
+            reference_path.parent,
+        )
+        assert expanded_bytes < REFERENCE_SHARD_MAX_BYTES
+
 
 @pytest.mark.unit
 class TestAgentRuleValidatorBoundaryCases:
-    """Unit tests covering edge cases and failure modes of rule validation."""
+    """Unit tests covering edge cases and failure modes of customization validation."""
 
     def test_rejects_missing_frontmatter(self, tmp_path: Path) -> None:
         """Reject a rule file that omits YAML frontmatter."""
@@ -386,7 +651,7 @@ class TestAgentRuleValidatorBoundaryCases:
     ) -> None:
         """Reject a small rule whose @[label](path) include exceeds 24,000 bytes."""
         large_file = tmp_path / "bloated.md"
-        large_file.write_bytes(b"x" * ANTIGRAVITY_RULE_MAX_BYTES)
+        large_file.write_bytes(b"x" * ANTIGRAVITY_MAX_BYTES)
         doc = (
             b"---\n"
             b"trigger: model_decision\n"
@@ -419,3 +684,65 @@ class TestAgentRuleValidatorBoundaryCases:
         )
         with pytest.raises(ValueError, match="UTF-8 BOM"):
             _validate_rule_document(doc, tmp_path)
+
+    def test_rejects_skill_missing_negative_trigger(self, tmp_path: Path) -> None:
+        """Reject a SKILL.md YAML description lacking 'Do NOT use for...'."""
+        doc = (
+            b"---\n"
+            b"name: demo-skill\n"
+            b"description: Scaffolds demo widgets when asked.\n"
+            b"---\n\n# Demo\n"
+        )
+        with pytest.raises(ValueError, match="negative trigger"):
+            _validate_skill_document(doc, tmp_path, expected_name="demo-skill")
+
+    @pytest.mark.parametrize(
+        "neg_phrase",
+        [
+            "Do NOT use for production deployments.",
+            "Don't use for legacy Python 2 scripts.",
+        ],
+    )
+    def test_accepts_skill_with_explicit_negative_triggers(
+        self,
+        tmp_path: Path,
+        neg_phrase: str,
+    ) -> None:
+        """Accept both 'Do NOT use for...' and "Don't use for..." negative triggers."""
+        doc = (
+            f"---\nname: demo-skill\ndescription: Runs demo checks. {neg_phrase}\n---\n\n# Demo\n"
+        ).encode()
+        frontmatter = _validate_skill_document(
+            doc,
+            tmp_path,
+            expected_name="demo-skill",
+        )
+        assert frontmatter["name"] == "demo-skill"
+
+    def test_rejects_oversized_skill_and_reference_shard(self, tmp_path: Path) -> None:
+        """Reject SKILL.md >= 14,000 B (or >= 24,000 B) and references/*.md >= 20,000 B."""
+        skill_header = (
+            b"---\n"
+            b"name: bloated-skill\n"
+            b"description: Runs checks. Do NOT use for unrelated work.\n"
+            b"---\n\n"
+        )
+        bloated_skill = skill_header + b"x" * SKILL_MD_TARGET_MAX_BYTES
+        with pytest.raises(ValueError, match=r"Expanded SKILL\.md size"):
+            _validate_skill_document(
+                bloated_skill,
+                tmp_path,
+                expected_name="bloated-skill",
+            )
+
+        hard_cap_skill = skill_header + b"x" * ANTIGRAVITY_MAX_BYTES
+        with pytest.raises(ValueError, match="hard Antigravity cap"):
+            _validate_skill_document(
+                hard_cap_skill,
+                tmp_path,
+                expected_name="bloated-skill",
+            )
+
+        bloated_ref = b"# Oversized Reference\n\n" + b"y" * REFERENCE_SHARD_MAX_BYTES
+        with pytest.raises(ValueError, match="Reference shard size"):
+            _validate_reference_shard(bloated_ref, tmp_path)
