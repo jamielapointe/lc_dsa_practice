@@ -51,18 +51,16 @@ impl Backoff {
         }
 
         if let Some(dl) = deadline {
-            let now = Instant::now();
-            if now >= dl {
+            let Some(remaining) = dl.checked_duration_since(Instant::now()) else {
                 return;
-            }
-            let remaining = dl - now;
+            };
             let sleep_duration = self.sleep.min(remaining);
             thread::sleep(sleep_duration);
         } else {
             thread::sleep(self.sleep);
         }
 
-        self.sleep = (self.sleep * 2).min(Self::MAX_SLEEP);
+        self.sleep = self.sleep.saturating_mul(2).min(Self::MAX_SLEEP);
     }
 }
 

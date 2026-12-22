@@ -1,7 +1,7 @@
 /**
  * @file bounded_fifo.c
  * @brief Implementation of fixed-capacity, thread-safe MPMC bounded FIFO in ISO
- * C23.
+ * C23 using CLOCK_MONOTONIC condition waits.
  */
 
 #include "systems/bounded_fifo.h"
@@ -14,39 +14,83 @@
 #include <string.h>
 #include <time.h>  // IWYU pragma: keep
 
-[[nodiscard]] static bool compute_deadline(int64_t timeout_ns,
-                                           struct timespec* out_deadline) {
+#include "systems/platform.h"
+
+static constexpr int64_t kNsPerSec = 1'000'000'000LL;
+
+[[nodiscard]] static bool compute_monotonic_deadline(
+    int64_t timeout_ns, struct timespec* out_deadline) {
   struct timespec now = {};
-  if (clock_gettime(CLOCK_REALTIME, &now) != 0) {
+  if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
     return false;
   }
 
-  const uint64_t u_timeout = (uint64_t)timeout_ns;
-  const uint64_t sec_delta = u_timeout / 1000000000ULL;
-  const uint64_t nsec_delta = u_timeout % 1000000000ULL;
-
-  uint64_t total_nsec = (uint64_t)now.tv_nsec + nsec_delta;
-  uint64_t extra_sec = 0U;
-  if (total_nsec >= 1000000000ULL) {
-    extra_sec = 1U;
-    total_nsec -= 1000000000ULL;
+  int64_t now_sec_ns = 0;
+  int64_t now_ns = 0;
+  int64_t deadline_ns = 0;
+  if (ckd_mul(&now_sec_ns, (int64_t)now.tv_sec, kNsPerSec) ||
+      ckd_add(&now_ns, now_sec_ns, (int64_t)now.tv_nsec) ||
+      ckd_add(&deadline_ns, now_ns, timeout_ns)) {
+    return false;
   }
 
-  const uint64_t total_sec = sec_delta + extra_sec;
-  uint64_t final_sec = 0U;
-  if (ckd_add(&final_sec, (uint64_t)now.tv_sec, total_sec)) {
-    out_deadline->tv_sec = (time_t)INT64_MAX;
-    out_deadline->tv_nsec = (long)total_nsec;
-    return true;
+  const int64_t target_sec = deadline_ns / kNsPerSec;
+  const int64_t target_nsec = deadline_ns % kNsPerSec;
+  time_t checked_sec = 0;
+  if (ckd_add(&checked_sec, (time_t)0, target_sec)) {
+    return false;
   }
 
-  if (final_sec > (uint64_t)INT64_MAX) {
-    out_deadline->tv_sec = (time_t)INT64_MAX;
-  } else {
-    out_deadline->tv_sec = (time_t)final_sec;
-  }
-  out_deadline->tv_nsec = (long)total_nsec;
+  out_deadline->tv_sec = checked_sec;
+  out_deadline->tv_nsec = (long)target_nsec;
   return true;
+}
+
+[[nodiscard]] static int init_monotonic_cond(pthread_cond_t* cond) {
+#if !defined(__APPLE__) && SYSTEMS_HAS_CONDATTR_SETCLOCK
+  pthread_condattr_t attr = {};
+  int rc = pthread_condattr_init(&attr);
+  if (rc != 0) {
+    return rc;
+  }
+  rc = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+  if (rc != 0) {
+    (void)pthread_condattr_destroy(&attr);
+    return rc;
+  }
+  rc = pthread_cond_init(cond, &attr);
+  (void)pthread_condattr_destroy(&attr);
+  return rc;
+#else
+  return pthread_cond_init(cond, nullptr);
+#endif
+}
+
+[[nodiscard]] static int cond_timedwait_monotonic(
+    pthread_cond_t* cond, pthread_mutex_t* mutex,
+    const struct timespec* deadline) {
+#if !defined(__APPLE__) && SYSTEMS_HAS_CONDATTR_SETCLOCK
+  return pthread_cond_timedwait(cond, mutex, deadline);
+#else
+  struct timespec now = {};
+  if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+    return EINVAL;
+  }
+  if (now.tv_sec > deadline->tv_sec ||
+      (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec)) {
+    return ETIMEDOUT;
+  }
+
+  struct timespec rem = {
+      .tv_sec = deadline->tv_sec - now.tv_sec,
+      .tv_nsec = deadline->tv_nsec - now.tv_nsec,
+  };
+  if (rem.tv_nsec < 0L) {
+    rem.tv_sec -= 1;
+    rem.tv_nsec += (long)kNsPerSec;
+  }
+  return pthread_cond_timedwait_relative_np(cond, mutex, &rem);
+#endif
 }
 
 [[nodiscard]] enum bounded_fifo_status bounded_fifo_init(
@@ -77,13 +121,13 @@
     return BOUNDED_FIFO_ERR_INVALID_ARG;
   }
 
-  rc = pthread_cond_init(&fifo->not_empty, nullptr);
+  rc = init_monotonic_cond(&fifo->not_empty);
   if (rc != 0) {
     (void)pthread_mutex_destroy(&fifo->mutex);
     return BOUNDED_FIFO_ERR_INVALID_ARG;
   }
 
-  rc = pthread_cond_init(&fifo->not_full, nullptr);
+  rc = init_monotonic_cond(&fifo->not_full);
   if (rc != 0) {
     (void)pthread_cond_destroy(&fifo->not_empty);
     (void)pthread_mutex_destroy(&fifo->mutex);
@@ -125,8 +169,8 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   fifo->tail = (fifo->tail + 1U) % fifo->capacity;
   fifo->count++;
 
-  (void)pthread_mutex_unlock(&fifo->mutex);
   (void)pthread_cond_signal(&fifo->not_empty);
+  (void)pthread_mutex_unlock(&fifo->mutex);
   return BOUNDED_FIFO_OK;
 }
 
@@ -156,8 +200,8 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   fifo->tail = (fifo->tail + 1U) % fifo->capacity;
   fifo->count++;
 
-  (void)pthread_mutex_unlock(&fifo->mutex);
   (void)pthread_cond_signal(&fifo->not_empty);
+  (void)pthread_mutex_unlock(&fifo->mutex);
   return BOUNDED_FIFO_OK;
 }
 
@@ -180,8 +224,8 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
     memcpy(fifo->buffer + offset, elem, fifo->elem_size);
     fifo->tail = (fifo->tail + 1U) % fifo->capacity;
     fifo->count++;
-    (void)pthread_mutex_unlock(&fifo->mutex);
     (void)pthread_cond_signal(&fifo->not_empty);
+    (void)pthread_mutex_unlock(&fifo->mutex);
     return BOUNDED_FIFO_OK;
   }
 
@@ -191,23 +235,15 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   }
 
   struct timespec deadline = {};
-  if (!compute_deadline(timeout_ns, &deadline)) {
+  if (!compute_monotonic_deadline(timeout_ns, &deadline)) {
     (void)pthread_mutex_unlock(&fifo->mutex);
     return BOUNDED_FIFO_ERR_INVALID_ARG;
   }
 
   while (!fifo->closed && fifo->count == fifo->capacity) {
     const int rc =
-        pthread_cond_timedwait(&fifo->not_full, &fifo->mutex, &deadline);
+        cond_timedwait_monotonic(&fifo->not_full, &fifo->mutex, &deadline);
     if (rc == ETIMEDOUT) {
-      if (fifo->closed) {
-        (void)pthread_mutex_unlock(&fifo->mutex);
-        return BOUNDED_FIFO_ERR_CLOSED;
-      }
-      if (fifo->count == fifo->capacity) {
-        (void)pthread_mutex_unlock(&fifo->mutex);
-        return BOUNDED_FIFO_ERR_TIMED_OUT;
-      }
       break;
     }
     if (rc != 0) {
@@ -220,14 +256,18 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
     (void)pthread_mutex_unlock(&fifo->mutex);
     return BOUNDED_FIFO_ERR_CLOSED;
   }
+  if (fifo->count == fifo->capacity) {
+    (void)pthread_mutex_unlock(&fifo->mutex);
+    return BOUNDED_FIFO_ERR_TIMED_OUT;
+  }
 
   const size_t offset = fifo->tail * fifo->elem_size;
   memcpy(fifo->buffer + offset, elem, fifo->elem_size);
   fifo->tail = (fifo->tail + 1U) % fifo->capacity;
   fifo->count++;
 
-  (void)pthread_mutex_unlock(&fifo->mutex);
   (void)pthread_cond_signal(&fifo->not_empty);
+  (void)pthread_mutex_unlock(&fifo->mutex);
   return BOUNDED_FIFO_OK;
 }
 
@@ -252,8 +292,8 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   fifo->head = (fifo->head + 1U) % fifo->capacity;
   fifo->count--;
 
-  (void)pthread_mutex_unlock(&fifo->mutex);
   (void)pthread_cond_signal(&fifo->not_full);
+  (void)pthread_mutex_unlock(&fifo->mutex);
   return BOUNDED_FIFO_OK;
 }
 
@@ -283,8 +323,8 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   fifo->head = (fifo->head + 1U) % fifo->capacity;
   fifo->count--;
 
-  (void)pthread_mutex_unlock(&fifo->mutex);
   (void)pthread_cond_signal(&fifo->not_full);
+  (void)pthread_mutex_unlock(&fifo->mutex);
   return BOUNDED_FIFO_OK;
 }
 
@@ -302,8 +342,8 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
     memcpy(out_elem, fifo->buffer + offset, fifo->elem_size);
     fifo->head = (fifo->head + 1U) % fifo->capacity;
     fifo->count--;
-    (void)pthread_mutex_unlock(&fifo->mutex);
     (void)pthread_cond_signal(&fifo->not_full);
+    (void)pthread_mutex_unlock(&fifo->mutex);
     return BOUNDED_FIFO_OK;
   }
 
@@ -318,21 +358,15 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   }
 
   struct timespec deadline = {};
-  if (!compute_deadline(timeout_ns, &deadline)) {
+  if (!compute_monotonic_deadline(timeout_ns, &deadline)) {
     (void)pthread_mutex_unlock(&fifo->mutex);
     return BOUNDED_FIFO_ERR_INVALID_ARG;
   }
 
   while (!fifo->closed && fifo->count == 0U) {
     const int rc =
-        pthread_cond_timedwait(&fifo->not_empty, &fifo->mutex, &deadline);
+        cond_timedwait_monotonic(&fifo->not_empty, &fifo->mutex, &deadline);
     if (rc == ETIMEDOUT) {
-      if (fifo->count == 0U) {
-        enum bounded_fifo_status status =
-            fifo->closed ? BOUNDED_FIFO_ERR_CLOSED : BOUNDED_FIFO_ERR_TIMED_OUT;
-        (void)pthread_mutex_unlock(&fifo->mutex);
-        return status;
-      }
       break;
     }
     if (rc != 0) {
@@ -342,8 +376,10 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   }
 
   if (fifo->count == 0U) {
+    const enum bounded_fifo_status status =
+        fifo->closed ? BOUNDED_FIFO_ERR_CLOSED : BOUNDED_FIFO_ERR_TIMED_OUT;
     (void)pthread_mutex_unlock(&fifo->mutex);
-    return BOUNDED_FIFO_ERR_CLOSED;
+    return status;
   }
 
   const size_t offset = fifo->head * fifo->elem_size;
@@ -351,8 +387,8 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo) {
   fifo->head = (fifo->head + 1U) % fifo->capacity;
   fifo->count--;
 
-  (void)pthread_mutex_unlock(&fifo->mutex);
   (void)pthread_cond_signal(&fifo->not_full);
+  (void)pthread_mutex_unlock(&fifo->mutex);
   return BOUNDED_FIFO_OK;
 }
 

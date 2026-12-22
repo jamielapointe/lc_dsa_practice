@@ -160,13 +160,11 @@ impl<T, const CAPACITY: usize> BoundedFifo<T, CAPACITY> {
 
     /// Closes the queue, preventing subsequent pushes and waking all blocked threads.
     ///
-    /// Consumers may continue draining any remaining elements until empty.
+    /// Consumers may continue draining any remaining elements until empty. If the internal
+    /// mutex was poisoned by a panic, the queue already fails closed on all operations and
+    /// `close` wakes any waiting threads without accessing the poisoned state.
     pub fn close(&self) {
-        {
-            let mut state = self
-                .state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Ok(mut state) = self.state.lock() {
             state.closed = true;
         }
         self.not_empty.notify_all();
@@ -368,5 +366,176 @@ impl<T, const CAPACITY: usize> BoundedFifo<T, CAPACITY> {
         } else {
             Err(PopTimeoutError::Closed)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BoundedFifo, PopError, PopTimeoutError, PushError, PushTimeoutError};
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
+
+    #[derive(Debug)]
+    struct TrackedItem {
+        id: i32,
+        drops: Arc<AtomicUsize>,
+    }
+
+    impl Drop for TrackedItem {
+        fn drop(&mut self) {
+            self.drops.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn closed_push_id(res: Result<(), PushError<TrackedItem>>) -> Option<i32> {
+        match res {
+            Err(PushError::Closed(item)) => Some(item.id),
+            Ok(()) | Err(PushError::Full(_)) => None,
+        }
+    }
+
+    fn closed_push_timeout_id(res: Result<(), PushTimeoutError<TrackedItem>>) -> Option<i32> {
+        match res {
+            Err(PushTimeoutError::Closed(item)) => Some(item.id),
+            Ok(()) | Err(PushTimeoutError::Timeout(_)) => None,
+        }
+    }
+
+    #[cfg(panic = "unwind")]
+    #[allow(clippy::panic)]
+    fn poison_fifo<T: Send + 'static, const CAPACITY: usize>(fifo: &Arc<BoundedFifo<T, CAPACITY>>) {
+        let fifo_worker = Arc::clone(fifo);
+        let handle = thread::spawn(move || {
+            let _guard = fifo_worker.state.lock();
+            panic!("simulated worker panic while holding BoundedFifo mutex");
+        });
+        assert!(handle.join().is_err());
+        assert!(fifo.state.is_poisoned());
+    }
+
+    #[cfg(panic = "unwind")]
+    #[test]
+    fn poisoned_mutex_fails_closed_across_all_operations() {
+        let drops = Arc::new(AtomicUsize::new(0));
+        {
+            let fifo = Arc::new(BoundedFifo::<TrackedItem, 4>::new());
+            assert!(
+                fifo.try_push(TrackedItem {
+                    id: 1,
+                    drops: Arc::clone(&drops),
+                })
+                .is_ok()
+            );
+
+            poison_fifo(&fifo);
+
+            assert!(fifo.is_closed());
+            assert_eq!(fifo.len(), 0);
+            assert!(fifo.is_empty());
+            assert!(!fifo.is_full());
+
+            // `close()` must not touch poisoned mutex state and must remain fail-closed.
+            fifo.close();
+            assert!(fifo.is_closed());
+
+            let item_try = TrackedItem {
+                id: 10,
+                drops: Arc::clone(&drops),
+            };
+            assert_eq!(closed_push_id(fifo.try_push(item_try)), Some(10));
+
+            let item_push = TrackedItem {
+                id: 20,
+                drops: Arc::clone(&drops),
+            };
+            assert_eq!(closed_push_id(fifo.push(item_push)), Some(20));
+
+            let item_timed = TrackedItem {
+                id: 30,
+                drops: Arc::clone(&drops),
+            };
+            assert_eq!(
+                closed_push_timeout_id(fifo.push_timeout(item_timed, Duration::from_millis(10))),
+                Some(30)
+            );
+
+            assert_eq!(fifo.try_pop().err(), Some(PopError::Closed));
+            assert_eq!(fifo.pop().err(), Some(PopError::Closed));
+            assert_eq!(
+                fifo.pop_timeout(Duration::from_millis(10)).err(),
+                Some(PopTimeoutError::Closed)
+            );
+        }
+
+        // All 4 items (1 pre-enqueued + 3 rejected) must drop exactly once.
+        assert_eq!(drops.load(Ordering::SeqCst), 4);
+    }
+
+    #[cfg(panic = "unwind")]
+    #[test]
+    fn poisoned_mutex_wakes_blocked_waiters_on_close() {
+        let full_fifo = Arc::new(BoundedFifo::<i32, 1>::new());
+        assert_eq!(full_fifo.try_push(1), Ok(()));
+
+        let prod_ready = Arc::new(AtomicUsize::new(0));
+        let f_push = Arc::clone(&full_fifo);
+        let r_push = Arc::clone(&prod_ready);
+        let push_waiter = thread::spawn(move || {
+            r_push.fetch_add(1, Ordering::SeqCst);
+            f_push.push(2)
+        });
+
+        let f_push_timed = Arc::clone(&full_fifo);
+        let r_push_timed = Arc::clone(&prod_ready);
+        let push_timed_waiter = thread::spawn(move || {
+            r_push_timed.fetch_add(1, Ordering::SeqCst);
+            f_push_timed.push_timeout(3, Duration::from_secs(5))
+        });
+
+        while prod_ready.load(Ordering::SeqCst) < 2 {
+            thread::yield_now();
+        }
+        thread::sleep(Duration::from_millis(15));
+
+        poison_fifo(&full_fifo);
+        full_fifo.close();
+
+        assert_eq!(push_waiter.join().ok(), Some(Err(PushError::Closed(2))));
+        assert_eq!(
+            push_timed_waiter.join().ok(),
+            Some(Err(PushTimeoutError::Closed(3)))
+        );
+
+        let empty_fifo = Arc::new(BoundedFifo::<i32, 1>::new());
+        let cons_ready = Arc::new(AtomicUsize::new(0));
+        let f_pop = Arc::clone(&empty_fifo);
+        let r_pop = Arc::clone(&cons_ready);
+        let pop_waiter = thread::spawn(move || {
+            r_pop.fetch_add(1, Ordering::SeqCst);
+            f_pop.pop()
+        });
+
+        let f_pop_timed = Arc::clone(&empty_fifo);
+        let r_pop_timed = Arc::clone(&cons_ready);
+        let pop_timed_waiter = thread::spawn(move || {
+            r_pop_timed.fetch_add(1, Ordering::SeqCst);
+            f_pop_timed.pop_timeout(Duration::from_secs(5))
+        });
+
+        while cons_ready.load(Ordering::SeqCst) < 2 {
+            thread::yield_now();
+        }
+        thread::sleep(Duration::from_millis(15));
+
+        poison_fifo(&empty_fifo);
+        empty_fifo.close();
+
+        assert_eq!(pop_waiter.join().ok(), Some(Err(PopError::Closed)));
+        assert_eq!(
+            pop_timed_waiter.join().ok(),
+            Some(Err(PopTimeoutError::Closed))
+        );
     }
 }

@@ -71,8 +71,12 @@ def test_app_run_executes_dag_with_visual_outputs() -> None:
     prob_sum = summary["p_better"] + summary["p_same"] + summary["p_worse"]
     assert math.isclose(prob_sum, 1.0, abs_tol=1e-9)
     assert summary["hdi_low_pct"] <= summary["hdi_high_pct"]
-    assert math.isfinite(summary["rhat"])
-    assert math.isfinite(summary["ess"])
+    assert summary["rhat"] <= 1.01
+    assert summary["ess_bulk"] >= 400.0
+    assert summary["ess_tail"] >= 400.0
+    assert math.isclose(summary["divergences"], 0.0)
+    assert math.isclose(summary["converged"], 1.0)
+    assert math.isclose(summary["decision_valid"], 1.0)
 
 
 def test_embedded_invariant_cell() -> None:

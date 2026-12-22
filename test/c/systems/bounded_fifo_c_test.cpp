@@ -42,16 +42,19 @@ TEST(PlatformCTest, HostDetectionMatchesCompileTimeConstants) {
   EXPECT_TRUE(systems_is_macos);
   EXPECT_FALSE(systems_is_linux);
   EXPECT_FALSE(systems_is_qnx);
+  EXPECT_FALSE(systems_has_condattr_setclock);
 #elif defined(__linux__)
   EXPECT_EQ(os, SYSTEMS_OS_LINUX);
   EXPECT_TRUE(systems_is_linux);
   EXPECT_FALSE(systems_is_macos);
   EXPECT_FALSE(systems_is_qnx);
+  EXPECT_TRUE(systems_has_condattr_setclock);
 #elif defined(__QNX__) || defined(__QNXNTO__)
   EXPECT_EQ(os, SYSTEMS_OS_QNX);
   EXPECT_TRUE(systems_is_qnx);
   EXPECT_FALSE(systems_is_macos);
   EXPECT_FALSE(systems_is_linux);
+  EXPECT_TRUE(systems_has_condattr_setclock);
 #endif
 
 #if defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64)
@@ -490,6 +493,111 @@ TEST(BoundedFifoCTest, ZeroAndNegativeTimeoutsHandledCorrectly) {
   bounded_fifo_destroy(&fifo);
 }
 
+TEST(BoundedFifoCTest, MonotonicTimeoutAccuracyOnEmptyAndFull) {
+  RecordProperty("requirements", "FIFO-REQ-003,FIFO-REQ-004");
+  struct bounded_fifo fifo{};
+  std::array<int, 1> buffer{};
+  ASSERT_EQ(bounded_fifo_init(&fifo, buffer.data(), 1, sizeof(int)),
+            BOUNDED_FIFO_OK);
+
+  constexpr int64_t kTimeoutNs = 30'000'000LL;
+  constexpr int64_t kMinElapsedNs = 25'000'000LL;
+  constexpr int64_t kMaxElapsedNs = 2'000'000'000LL;
+
+  int popped = 777;
+  const auto pop_start = std::chrono::steady_clock::now();
+  EXPECT_EQ(bounded_fifo_pop_for(&fifo, &popped, kTimeoutNs),
+            BOUNDED_FIFO_ERR_TIMED_OUT);
+  const auto pop_elapsed_ns =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::steady_clock::now() - pop_start)
+          .count();
+  EXPECT_EQ(popped, 777);
+  EXPECT_GE(pop_elapsed_ns, kMinElapsedNs);
+  EXPECT_LT(pop_elapsed_ns, kMaxElapsedNs);
+
+  const int first_item = 42;
+  ASSERT_EQ(bounded_fifo_try_push(&fifo, &first_item), BOUNDED_FIFO_OK);
+
+  const int rejected_item = 99;
+  const auto push_start = std::chrono::steady_clock::now();
+  EXPECT_EQ(bounded_fifo_push_for(&fifo, &rejected_item, kTimeoutNs),
+            BOUNDED_FIFO_ERR_TIMED_OUT);
+  const auto push_elapsed_ns =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::steady_clock::now() - push_start)
+          .count();
+  EXPECT_GE(push_elapsed_ns, kMinElapsedNs);
+  EXPECT_LT(push_elapsed_ns, kMaxElapsedNs);
+
+  EXPECT_EQ(bounded_fifo_try_pop(&fifo, &popped), BOUNDED_FIFO_OK);
+  EXPECT_EQ(popped, 42);
+
+  bounded_fifo_destroy(&fifo);
+}
+
+TEST(BoundedFifoCTest, ZeroTimeoutFastFailsWithoutAllocation) {
+  RecordProperty("requirements", "FIFO-REQ-001,FIFO-REQ-003,FIFO-REQ-004");
+  struct bounded_fifo fifo{};
+  std::array<int, 1> buffer{};
+  ASSERT_EQ(bounded_fifo_init(&fifo, buffer.data(), 1, sizeof(int)),
+            BOUNDED_FIFO_OK);
+
+  size_t allocations = 0U;
+  const auto t0 = std::chrono::steady_clock::now();
+  {
+    const systems_test::AllocationScope scope;
+    int out = 123;
+    EXPECT_EQ(bounded_fifo_pop_for(&fifo, &out, 0), BOUNDED_FIFO_ERR_TIMED_OUT);
+    EXPECT_EQ(out, 123);
+
+    const int in1 = 11;
+    EXPECT_EQ(bounded_fifo_push_for(&fifo, &in1, 0), BOUNDED_FIFO_OK);
+
+    const int in2 = 22;
+    EXPECT_EQ(bounded_fifo_push_for(&fifo, &in2, 0),
+              BOUNDED_FIFO_ERR_TIMED_OUT);
+
+    EXPECT_EQ(bounded_fifo_pop_for(&fifo, &out, 0), BOUNDED_FIFO_OK);
+    EXPECT_EQ(out, 11);
+    allocations = scope.allocations();
+  }
+  const auto elapsed_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                              std::chrono::steady_clock::now() - t0)
+                              .count();
+  EXPECT_EQ(allocations, 0U);
+  EXPECT_LT(elapsed_ns, 250'000'000LL);
+
+  bounded_fifo_destroy(&fifo);
+}
+
+TEST(BoundedFifoCTest, OverflowTimeoutRejectedImmediately) {
+  RecordProperty("requirements", "FIFO-REQ-003,FIFO-REQ-004");
+  struct bounded_fifo fifo{};
+  std::array<int, 1> buffer{};
+  ASSERT_EQ(bounded_fifo_init(&fifo, buffer.data(), 1, sizeof(int)),
+            BOUNDED_FIFO_OK);
+
+  int out = 555;
+  EXPECT_EQ(bounded_fifo_pop_for(&fifo, &out, INT64_MAX),
+            BOUNDED_FIFO_ERR_INVALID_ARG);
+  EXPECT_EQ(out, 555);
+  EXPECT_TRUE(bounded_fifo_is_empty(&fifo));
+
+  const int first = 10;
+  ASSERT_EQ(bounded_fifo_try_push(&fifo, &first), BOUNDED_FIFO_OK);
+
+  const int overflow_item = 20;
+  EXPECT_EQ(bounded_fifo_push_for(&fifo, &overflow_item, INT64_MAX),
+            BOUNDED_FIFO_ERR_INVALID_ARG);
+  EXPECT_EQ(bounded_fifo_size(&fifo), 1U);
+
+  EXPECT_EQ(bounded_fifo_try_pop(&fifo, &out), BOUNDED_FIFO_OK);
+  EXPECT_EQ(out, 10);
+
+  bounded_fifo_destroy(&fifo);
+}
+
 TEST(BoundedFifoCTest, ClosedQueueRejectsPushesButDrainsExistingElements) {
   RecordProperty("requirements", "FIFO-REQ-004,FIFO-REQ-005");
   struct bounded_fifo fifo{};
@@ -624,6 +732,161 @@ TEST(BoundedFifoCTest, CloseWakesBlockedConsumersAndProducers) {
 
   bounded_fifo_destroy(&empty_fifo);
   bounded_fifo_destroy(&full_fifo);
+}
+
+TEST(BoundedFifoCTest, TimedWaitersWakeOnPeerActivityAndClose) {
+  RecordProperty("requirements", "FIFO-REQ-002,FIFO-REQ-003,FIFO-REQ-005");
+  constexpr int64_t kLongTimeoutNs = 5'000'000'000LL;
+
+  struct bounded_fifo fifo{};
+  std::array<int, 1> buffer{};
+  ASSERT_EQ(bounded_fifo_init(&fifo, buffer.data(), 1, sizeof(int)),
+            BOUNDED_FIFO_OK);
+
+  // 1. Timed pop_for woken by producer push_for.
+  int popped_val = -1;
+  std::atomic<int> pop_status{-1};
+  std::thread timed_consumer([&] {
+    pop_status.store(bounded_fifo_pop_for(&fifo, &popped_val, kLongTimeoutNs),
+                     std::memory_order_release);
+  });
+
+  std::this_thread::sleep_for(milliseconds{15});
+  const int pushed_val = 84;
+  ASSERT_EQ(bounded_fifo_push_for(&fifo, &pushed_val, kLongTimeoutNs),
+            BOUNDED_FIFO_OK);
+  timed_consumer.join();
+  EXPECT_EQ(pop_status.load(std::memory_order_acquire), BOUNDED_FIFO_OK);
+  EXPECT_EQ(popped_val, 84);
+
+  // 2. Timed push_for on full queue woken by consumer pop_for.
+  const int fill_val = 101;
+  ASSERT_EQ(bounded_fifo_try_push(&fifo, &fill_val), BOUNDED_FIFO_OK);
+  std::atomic<int> push_status{-1};
+  std::thread timed_producer([&] {
+    const int next_val = 202;
+    push_status.store(bounded_fifo_push_for(&fifo, &next_val, kLongTimeoutNs),
+                      std::memory_order_release);
+  });
+
+  std::this_thread::sleep_for(milliseconds{15});
+  int drained_first = 0;
+  ASSERT_EQ(bounded_fifo_pop_for(&fifo, &drained_first, kLongTimeoutNs),
+            BOUNDED_FIFO_OK);
+  EXPECT_EQ(drained_first, 101);
+  timed_producer.join();
+  EXPECT_EQ(push_status.load(std::memory_order_acquire), BOUNDED_FIFO_OK);
+
+  int drained_second = 0;
+  ASSERT_EQ(bounded_fifo_try_pop(&fifo, &drained_second), BOUNDED_FIFO_OK);
+  EXPECT_EQ(drained_second, 202);
+
+  // 3. Timed pop_for and timed push_for woken by close().
+  struct bounded_fifo full_fifo{};
+  std::array<int, 1> full_buf{};
+  ASSERT_EQ(bounded_fifo_init(&full_fifo, full_buf.data(), 1, sizeof(int)),
+            BOUNDED_FIFO_OK);
+  ASSERT_EQ(bounded_fifo_try_push(&full_fifo, &fill_val), BOUNDED_FIFO_OK);
+
+  std::atomic<int> closed_pop_status{-1};
+  std::atomic<int> closed_push_status{-1};
+  std::thread closing_consumer([&] {
+    int dummy = 0;
+    closed_pop_status.store(bounded_fifo_pop_for(&fifo, &dummy, kLongTimeoutNs),
+                            std::memory_order_release);
+  });
+  std::thread closing_producer([&] {
+    const int dummy = 9;
+    closed_push_status.store(
+        bounded_fifo_push_for(&full_fifo, &dummy, kLongTimeoutNs),
+        std::memory_order_release);
+  });
+
+  std::this_thread::sleep_for(milliseconds{15});
+  bounded_fifo_close(&fifo);
+  bounded_fifo_close(&full_fifo);
+  closing_consumer.join();
+  closing_producer.join();
+
+  EXPECT_EQ(closed_pop_status.load(std::memory_order_acquire),
+            BOUNDED_FIFO_ERR_CLOSED);
+  EXPECT_EQ(closed_push_status.load(std::memory_order_acquire),
+            BOUNDED_FIFO_ERR_CLOSED);
+
+  bounded_fifo_destroy(&full_fifo);
+  bounded_fifo_destroy(&fifo);
+}
+
+TEST(BoundedFifoStressCTest, MultiThreadedTimedPushPopContention) {
+  RecordProperty("requirements", "FIFO-REQ-002,FIFO-REQ-003,FIFO-REQ-005");
+  constexpr int kProducers = 3;
+  constexpr int kConsumers = 3;
+  constexpr int kItemsPerProducer = 1500;
+  constexpr int64_t kShortTimeoutNs = 2'000'000LL;
+
+  struct bounded_fifo fifo{};
+  std::array<uint64_t, 4> buffer{};
+  ASSERT_EQ(bounded_fifo_init(&fifo, buffer.data(), 4, sizeof(uint64_t)),
+            BOUNDED_FIFO_OK);
+
+  std::atomic<uint64_t> total_sum{0};
+  std::atomic<int> consumed_count{0};
+
+  std::vector<std::thread> consumers;
+  consumers.reserve(kConsumers);
+  for (int c = 0; c < kConsumers; ++c) {
+    consumers.emplace_back([&] {
+      uint64_t item = 0;
+      for (;;) {
+        const enum bounded_fifo_status st =
+            bounded_fifo_pop_for(&fifo, &item, kShortTimeoutNs);
+        if (st == BOUNDED_FIFO_OK) {
+          total_sum.fetch_add(item, std::memory_order_relaxed);
+          consumed_count.fetch_add(1, std::memory_order_relaxed);
+        } else if (st == BOUNDED_FIFO_ERR_CLOSED) {
+          break;
+        } else {
+          ASSERT_EQ(st, BOUNDED_FIFO_ERR_TIMED_OUT);
+        }
+      }
+    });
+  }
+
+  std::vector<std::thread> producers;
+  producers.reserve(kProducers);
+  for (int p = 0; p < kProducers; ++p) {
+    producers.emplace_back([&fifo] {
+      for (int i = 1; i <= kItemsPerProducer; ++i) {
+        const auto val = static_cast<uint64_t>(i);
+        for (;;) {
+          const enum bounded_fifo_status st =
+              bounded_fifo_push_for(&fifo, &val, kShortTimeoutNs);
+          if (st == BOUNDED_FIFO_OK) {
+            break;
+          }
+          ASSERT_EQ(st, BOUNDED_FIFO_ERR_TIMED_OUT);
+        }
+      }
+    });
+  }
+
+  for (auto& producer : producers) {
+    producer.join();
+  }
+  bounded_fifo_close(&fifo);
+  for (auto& consumer : consumers) {
+    consumer.join();
+  }
+
+  constexpr uint64_t kExpectedPerProducerSum =
+      static_cast<uint64_t>(kItemsPerProducer) *
+      (static_cast<uint64_t>(kItemsPerProducer) + 1U) / 2U;
+  EXPECT_EQ(consumed_count.load(), kProducers * kItemsPerProducer);
+  EXPECT_EQ(total_sum.load(),
+            static_cast<uint64_t>(kProducers) * kExpectedPerProducerSum);
+  EXPECT_TRUE(bounded_fifo_is_empty(&fifo));
+
+  bounded_fifo_destroy(&fifo);
 }
 
 TEST(BoundedFifoStressCTest, SingleProducerSingleConsumerKeepsOrder) {

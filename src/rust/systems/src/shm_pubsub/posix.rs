@@ -6,7 +6,7 @@
 use crate::platform;
 use crate::platform::MAX_SHM_NAME_LENGTH;
 use crate::shm_pubsub::error::ShmPubSubError;
-use core::sync::atomic::{AtomicU8, Ordering, compiler_fence};
+use core::sync::atomic::{AtomicU8, Ordering};
 use std::ffi::CString;
 #[cfg(all(target_os = "linux", not(miri)))]
 use std::fs::File;
@@ -96,7 +96,7 @@ pub(crate) fn prefault_by_reading(base: *mut u8, bytes: usize) {
         }
         offset += step;
     }
-    compiler_fence(Ordering::SeqCst);
+    core::sync::atomic::compiler_fence(Ordering::SeqCst);
     let _ = sink;
 }
 

@@ -32,7 +32,8 @@ static constexpr int kMlockRetries = 3;
 static constexpr uint64_t kMlockFirstDelayUs = 1000U;
 static constexpr size_t kFallbackPageSize = 4096U;
 
-[[nodiscard]] static size_t get_page_size() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static size_t get_page_size(void) {
   // NOLINTNEXTLINE(google-runtime-int): sysconf's POSIX return type is long.
   const long sz = sysconf(_SC_PAGESIZE);
   return sz > 0 ? (size_t)sz : kFallbackPageSize;
@@ -279,7 +280,8 @@ void process_rendezvous_posix_sleep_us(uint32_t us) {
   (void)nanosleep(&req, nullptr);
 }
 
-[[nodiscard]] int64_t process_rendezvous_posix_monotonic_now_ns() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] int64_t process_rendezvous_posix_monotonic_now_ns(void) {
   struct timespec ts = {};
   if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
     return 0;

@@ -6,8 +6,10 @@
 #     "arviz-stats>=1.3.3",
 #     "cyclopts>=5.5.0",
 #     "numpy>=2.5.4",
+#     "nutpie>=0.16.0",
 #     "plotly>=7.1.0",
 #     "polars>=2.1.0",
+#     "pymc>=6.3.2",
 #     "scipy>=1.18.1",
 #     "structlog>=26.1.0",
 # ]
@@ -42,7 +44,7 @@ from scripts.benchmarks.host_tuner import (
 )
 lazy from scripts.benchmarks.bayesian_compare import (
     BestResult,
-    analyze_benchmark,
+    analyze_hierarchical_benchmarks,
     generate_markdown_report,
     generate_plotly_html_report,
     parse_google_benchmark_json,
@@ -175,6 +177,23 @@ def _validate_rope_fraction(rope_fraction: float) -> None:
         raise ValueError(msg)
 
 
+def _validate_repetitions(repetitions: int) -> None:
+    """Ensure ``repetitions`` is at least 2 for statistical/Bayesian dispersion runs.
+
+    Args:
+        repetitions: Requested repetition count per benchmark geometry.
+
+    Raises:
+        ValueError: If ``repetitions < 2``.
+    """
+    if repetitions < _MIN_PAIR_SAMPLES:
+        msg = (
+            f"repetitions must be >= {_MIN_PAIR_SAMPLES} for statistical/Bayesian "
+            f"dispersion runs (got {repetitions})"
+        )
+        raise ValueError(msg)
+
+
 def find_or_build_binary(custom_path: Path | None = None) -> Path:
     """Finds the benchmark binary or builds it via the CMake ``benchmark`` preset.
 
@@ -227,7 +246,11 @@ def extract_paired_series(
     raw_series: dict[str, list[float]],
     rope_fraction: float = _DEFAULT_ROPE_FRACTION,
 ) -> tuple[dict[str, dict[str, list[float]]], dict[str, BestResult]]:
-    """Pairs baseline and candidate benchmark series by geometry and runs BEST analysis.
+    """Pairs baseline and candidate benchmark series by geometry and runs BEST MCMC.
+
+    Rejects ``N < 2`` repetitions explicitly rather than fabricating zero-dispersion
+    duplicate draws. When multiple geometries are present, performs joint hierarchical
+    Log-Student-t MCMC across geometries via ``analyze_hierarchical_benchmarks``.
 
     Args:
         raw_series: Mapping from registered benchmark name to sample latency list.
@@ -235,38 +258,46 @@ def extract_paired_series(
 
     Returns:
         Tuple of ``(paired_samples_dict, results_dict)``.
+
+    Raises:
+        ValueError: If ``rope_fraction`` is invalid or any benchmark series has fewer
+            than 2 repetitions.
     """
     _validate_rope_fraction(rope_fraction)
 
     paired_samples: dict[str, dict[str, list[float]]] = {}
     for name, samples in raw_series.items():
         if "_Baseline/" in name:
+            if len(samples) < _MIN_PAIR_SAMPLES:
+                msg = (
+                    f"Benchmark series {name!r} requires >= {_MIN_PAIR_SAMPLES} "
+                    f"repetitions for Bayesian dispersion analysis (got {len(samples)})"
+                )
+                raise ValueError(msg)
             geometry = name.split("_Baseline/", 1)[1]
             paired_samples.setdefault(geometry, {})["baseline"] = samples
         elif "_Candidate/" in name:
+            if len(samples) < _MIN_PAIR_SAMPLES:
+                msg = (
+                    f"Benchmark series {name!r} requires >= {_MIN_PAIR_SAMPLES} "
+                    f"repetitions for Bayesian dispersion analysis (got {len(samples)})"
+                )
+                raise ValueError(msg)
             geometry = name.split("_Candidate/", 1)[1]
             paired_samples.setdefault(geometry, {})["candidate"] = samples
 
-    results: dict[str, BestResult] = {}
-    for geometry, pair in paired_samples.items():
-        base = pair.get("baseline", [])
-        cand = pair.get("candidate", [])
-        if len(base) >= _MIN_PAIR_SAMPLES and len(cand) >= _MIN_PAIR_SAMPLES:
-            results[geometry] = analyze_benchmark(
-                base,
-                cand,
-                rope_fraction=rope_fraction,
-            )
-        elif len(base) >= 1 and len(cand) >= 1:
-            # Fallback for fast-screen N=1 repetition: duplicate single draw.
-            pseudo_base = base if len(base) >= _MIN_PAIR_SAMPLES else base + base
-            pseudo_cand = cand if len(cand) >= _MIN_PAIR_SAMPLES else cand + cand
-            results[geometry] = analyze_benchmark(
-                pseudo_base,
-                pseudo_cand,
-                rope_fraction=rope_fraction,
-            )
+    complete_pairs: dict[str, dict[str, list[float]]] = {
+        geometry: pair
+        for geometry, pair in paired_samples.items()
+        if "baseline" in pair and "candidate" in pair
+    }
+    if not complete_pairs:
+        return paired_samples, {}
 
+    results = analyze_hierarchical_benchmarks(
+        complete_pairs,
+        rope_fraction=rope_fraction,
+    )
     return paired_samples, results
 
 
@@ -371,8 +402,10 @@ def _resolve_mode_settings(
         if mode == "fast-screen"
         else _MODE_DEFAULTS["full-statistical"]
     )
+    resolved_reps = repetitions if repetitions is not None else defaults.repetitions
+    _validate_repetitions(resolved_reps)
     return (
-        repetitions if repetitions is not None else defaults.repetitions,
+        resolved_reps,
         min_time if min_time is not None else defaults.min_time,
         min_warmup_time if min_warmup_time is not None else defaults.min_warmup_time,
     )

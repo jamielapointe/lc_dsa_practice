@@ -330,7 +330,8 @@ static void initialize_layout(uint8_t* base, struct shm_pubsub_config config) {
   return newest + 1ULL;
 }
 
-static void cpu_relax() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+static void cpu_relax(void) {
 #if defined(__x86_64__) || defined(__i386__)
   __builtin_ia32_pause();
 #elif defined(__aarch64__) || defined(__arm__)

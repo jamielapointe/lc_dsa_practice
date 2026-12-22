@@ -62,6 +62,9 @@ impl Default for ShmPubSubConfig {
     }
 }
 
+/// Type alias for [`ShmPubSubConfig`].
+pub type ShmConfig = ShmPubSubConfig;
+
 /// Metadata of a sample received by a subscriber.
 #[must_use]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
