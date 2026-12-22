@@ -987,12 +987,10 @@ def summarize_samples_dataframe(
     empty_schema: dict[str, pl.DataType] = {
         "benchmark": pl.String(),
         "n_samples": pl.UInt32(),
-        "mean_ns": pl.Float64(),
-        "median_ns": pl.Float64(),
-        "std_ns": pl.Float64(),
-        "min_ns": pl.Float64(),
-        "max_ns": pl.Float64(),
-        "iqr_ns": pl.Float64(),
+        **dict.fromkeys(
+            ("mean_ns", "median_ns", "std_ns", "min_ns", "max_ns", "iqr_ns"),
+            pl.Float64(),
+        ),
     }
     rows: list[dict[str, str | float]] = [
         {"benchmark": name, "time_ns": float(sample)}
@@ -1029,19 +1027,24 @@ def results_to_dataframe(benchmark_results: Mapping[str, BestResult]) -> pl.Data
     """
     schema: dict[str, pl.DataType] = {
         "geometry": pl.String(),
-        "baseline_mean": pl.Float64(),
-        "candidate_mean": pl.Float64(),
-        "relative_diff_percent": pl.Float64(),
-        "hdi_95_low": pl.Float64(),
-        "hdi_95_high": pl.Float64(),
-        "p_better": pl.Float64(),
-        "p_same": pl.Float64(),
-        "p_worse": pl.Float64(),
-        "p_inconclusive": pl.Float64(),
-        "effect_size": pl.Float64(),
-        "rhat": pl.Float64(),
-        "ess_bulk": pl.Float64(),
-        "ess_tail": pl.Float64(),
+        **dict.fromkeys(
+            [
+                "baseline_mean",
+                "candidate_mean",
+                "relative_diff_percent",
+                "hdi_95_low",
+                "hdi_95_high",
+                "p_better",
+                "p_same",
+                "p_worse",
+                "p_inconclusive",
+                "effect_size",
+                "rhat",
+                "ess_bulk",
+                "ess_tail",
+            ],
+            pl.Float64(),
+        ),
         "divergences": pl.Int64(),
         "converged": pl.Boolean(),
         "decision_valid": pl.Boolean(),
