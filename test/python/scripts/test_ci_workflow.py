@@ -497,7 +497,7 @@ def _validate_alire_cache(jobs: dict[str, dict[str, object]]) -> None:
         ValueError: If `spark-katas` Alire cache step is missing or misconfigured.
     """
     alire_caches = _cache_steps_for_job(jobs["spark-katas"], "spark-katas")
-    expected_alire_paths = ("~/.cache/alire", "alire/cache")
+    expected_alire_paths = ("~/.cache/alire",)
     alire_cfgs = [
         cfg
         for cfg in alire_caches

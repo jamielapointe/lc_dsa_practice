@@ -523,6 +523,13 @@ def render_polyglot_cmake(
         "endwhile()\n"
         "\n"
         "execute_process(\n"
+        '    COMMAND "${ALIRE_EXECUTABLE}" --non-interactive build --stop-after=post-fetch\n'
+        '    WORKING_DIRECTORY "${_alire_ws}"\n'
+        "    OUTPUT_QUIET\n"
+        "    ERROR_QUIET\n"
+        ")\n"
+        "\n"
+        "execute_process(\n"
         '    COMMAND "${ALIRE_EXECUTABLE}" --non-interactive exec -- gnatls -v\n'
         '    WORKING_DIRECTORY "${_alire_ws}"\n'
         "    OUTPUT_VARIABLE _gnatls_out\n"

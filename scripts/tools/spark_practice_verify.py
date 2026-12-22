@@ -487,6 +487,35 @@ def check_ghost_stripping(
     )
 
 
+def _ensure_alire_post_fetch(
+    *,
+    alr_bin: str,
+    repo_root: Path,
+    env: dict[str, str],
+) -> StepResult:
+    """Run ``alr --non-interactive build --stop-after=post-fetch`` to initialize crates.
+
+    Returns:
+        ``StepResult`` summarizing Alire dependency post-fetch initialization.
+    """
+    cmd = [alr_bin, "--non-interactive", "build", "--stop-after=post-fetch"]
+    proc = _run_cmd(cmd, cwd=repo_root, env=env)
+    passed = proc.returncode == 0
+    summary = (
+        "Alire workspace post-fetch actions completed cleanly."
+        if passed
+        else f"Alire post-fetch initialization failed (exit {proc.returncode})."
+    )
+    return StepResult(
+        name="alire_post_fetch",
+        passed=passed,
+        returncode=proc.returncode,
+        command=tuple(cmd),
+        summary=summary,
+        diagnostics=_combine_output(proc),
+    )
+
+
 def _compile_spark_lib(
     *,
     alr_bin: str,
@@ -955,6 +984,11 @@ def verify_exercise(
     unproved_vcs = 0
 
     for pre_step in (
+        _ensure_alire_post_fetch(
+            alr_bin=ctx.alr_bin,
+            repo_root=ctx.alr_cwd,
+            env=ctx.env,
+        ),
         _run_gnatformat_check(
             alr_bin=ctx.alr_bin,
             exercise_dir=ex_dir,

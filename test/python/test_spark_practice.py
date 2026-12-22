@@ -1013,8 +1013,10 @@ def test_mocked_verify_failure_branches_and_completed_curriculum(
         env: dict[str, str],
         timeout: float = 180.0,
     ) -> object:
-        _ = (cmd, cwd, env, timeout)
-        return make_completed_process(1, stderr="gnatformat diff")
+        _ = (cwd, env, timeout)
+        if "gnatformat" in cmd:
+            return make_completed_process(1, stderr="gnatformat diff")
+        return make_completed_process(0)
 
     # 1. gnatformat failure branch -> non-zero CLI exit + diagnostics on stderr.
     monkeypatch.setattr(verify_mod, "_run_cmd", _fake_fmt_fail)
@@ -1022,6 +1024,24 @@ def test_mocked_verify_failure_branches_and_completed_curriculum(
     captured = capsys.readouterr()
     assert "[FAIL]" in captured.out
     assert "gnatformat diff" in captured.err
+
+    # 1b. Alire post-fetch failure branch.
+    def _fake_post_fetch_fail(
+        cmd: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        timeout: float = 180.0,
+    ) -> object:
+        _ = (cwd, env, timeout)
+        if "--stop-after=post-fetch" in cmd:
+            return make_completed_process(1, stderr="alire post-fetch failed")
+        return make_completed_process(0)
+
+    monkeypatch.setattr(verify_mod, "_run_cmd", _fake_post_fetch_fail)
+    rep_pf = verify_exercise(str(ex_dir), phase="red", repo_root=tmp_path)
+    assert rep_pf.passed is False
+    assert any(not s.passed and s.name == "alire_post_fetch" for s in rep_pf.steps)
 
     # 2. CMake configure failure branch.
     def _fail_cmake_cfg(

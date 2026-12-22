@@ -366,9 +366,7 @@ jobs:
       - name: Cache Alire crate downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/alire
-            alire/cache
+          path: ~/.cache/alire
           key: alire-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('alire.toml', 'spark_katas.gpr', 'test/aunit/spark_katas_tests.gpr', 'examples/ada/baremetal_uart_mmio/build_baremetal.py') }}
           restore-keys: |
             alire-${{ runner.os }}-${{ runner.arch }}-
@@ -398,7 +396,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure*
           sudo apt-get update || true
-          sudo apt-get install -y --no-install-recommends qemu-system-arm
+          sudo apt-get install -y --no-install-recommends qemu-system-arm ipxe-qemu
 
       - name: Run Gold SPARK formal proofs, gnatformat check & AUnit ASan/UBSan suite
         run: |

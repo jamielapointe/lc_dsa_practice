@@ -566,6 +566,13 @@ def build_and_verify(
     cross_ws = resolved_build / "alire" / "cross_ws"
     cross_ws.mkdir(parents=True, exist_ok=True)
 
+    _run_checked(
+        ["alr", "--non-interactive", "build", "--stop-after=post-fetch"],
+        cwd=REPO_ROOT,
+        env=env,
+        step_label="Run root Alire post-fetch setup",
+    )
+
     if not skip_proof:
         verify_spark_proofs(REPO_ROOT, resolved_build, env)
 
@@ -574,6 +581,13 @@ def build_and_verify(
     sys.stdout.write(f"[OK] Synthesized out-of-tree ARM64 ZFP RTS in {rts_dir}\n")
 
     (cross_ws / "alire.toml").write_text(CROSS_ALIRE_TOML, encoding="utf-8")
+
+    _run_checked(
+        ["alr", "--non-interactive", "build", "--stop-after=post-fetch"],
+        cwd=cross_ws,
+        env=env,
+        step_label="Fetch Alire gnat_aarch64_elf cross toolchain",
+    )
 
     _run_checked(
         [
