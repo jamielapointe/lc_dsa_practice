@@ -522,12 +522,21 @@ def render_polyglot_cmake(
         '    set(_alire_ws "${_parent_ws}")\n'
         "endwhile()\n"
         "\n"
-        "execute_process(\n"
-        '    COMMAND "${ALIRE_EXECUTABLE}" --non-interactive build --stop-after=post-fetch\n'
-        '    WORKING_DIRECTORY "${_alire_ws}"\n'
-        "    OUTPUT_QUIET\n"
-        "    ERROR_QUIET\n"
-        ")\n"
+        'if(EXISTS "${_alire_ws}/spark_katas.gpr")\n'
+        "    execute_process(\n"
+        '        COMMAND "${ALIRE_EXECUTABLE}" --non-interactive build --validation\n'
+        '        WORKING_DIRECTORY "${_alire_ws}"\n'
+        "        OUTPUT_QUIET\n"
+        "        ERROR_QUIET\n"
+        "    )\n"
+        "else()\n"
+        "    execute_process(\n"
+        '        COMMAND "${ALIRE_EXECUTABLE}" --non-interactive build --stop-after=post-fetch\n'
+        '        WORKING_DIRECTORY "${_alire_ws}"\n'
+        "        OUTPUT_QUIET\n"
+        "        ERROR_QUIET\n"
+        "    )\n"
+        "endif()\n"
         "\n"
         "execute_process(\n"
         '    COMMAND "${ALIRE_EXECUTABLE}" --non-interactive exec -- gnatls -v\n'

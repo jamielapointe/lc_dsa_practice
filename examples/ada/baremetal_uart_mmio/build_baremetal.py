@@ -567,10 +567,10 @@ def build_and_verify(
     cross_ws.mkdir(parents=True, exist_ok=True)
 
     _run_checked(
-        ["alr", "--non-interactive", "build", "--stop-after=post-fetch"],
+        ["alr", "--non-interactive", "build", "--validation"],
         cwd=REPO_ROOT,
         env=env,
-        step_label="Run root Alire post-fetch setup",
+        step_label="Run root Alire validation build setup",
     )
 
     if not skip_proof:

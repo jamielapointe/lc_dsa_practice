@@ -1034,7 +1034,7 @@ def test_mocked_verify_failure_branches_and_completed_curriculum(
         timeout: float = 180.0,
     ) -> object:
         _ = (cwd, env, timeout)
-        if "--stop-after=post-fetch" in cmd:
+        if "--stop-after=post-fetch" in cmd or "--validation" in cmd:
             return make_completed_process(1, stderr="alire post-fetch failed")
         return make_completed_process(0)
 

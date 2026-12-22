@@ -493,18 +493,23 @@ def _ensure_alire_post_fetch(
     repo_root: Path,
     env: dict[str, str],
 ) -> StepResult:
-    """Run ``alr --non-interactive build --stop-after=post-fetch`` to initialize crates.
+    """Bootstrap Alire dependencies (including ``sparklib_lib``) before GPR tools run.
 
     Returns:
-        ``StepResult`` summarizing Alire dependency post-fetch initialization.
+        ``StepResult`` summarizing Alire dependency build/post-fetch initialization.
     """
-    cmd = [alr_bin, "--non-interactive", "build", "--stop-after=post-fetch"]
+    build_flag = (
+        "--validation"
+        if (repo_root / "spark_katas.gpr").is_file()
+        else "--stop-after=post-fetch"
+    )
+    cmd = [alr_bin, "--non-interactive", "build", build_flag]
     proc = _run_cmd(cmd, cwd=repo_root, env=env)
     passed = proc.returncode == 0
     summary = (
-        "Alire workspace post-fetch actions completed cleanly."
+        "Alire workspace dependencies initialized cleanly."
         if passed
-        else f"Alire post-fetch initialization failed (exit {proc.returncode})."
+        else f"Alire workspace initialization failed (exit {proc.returncode})."
     )
     return StepResult(
         name="alire_post_fetch",
