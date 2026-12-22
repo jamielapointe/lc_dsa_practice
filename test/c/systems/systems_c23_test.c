@@ -61,7 +61,8 @@ static_assert(PRIORITY_SCHEDULER_MAX_TASKS == 64U,
 static_assert(PRIORITY_HIGHEST == 0U, "Highest priority must be 0");
 static_assert(PRIORITY_LOWEST == 255U, "Lowest priority must be 255");
 
-[[nodiscard]] static bool test_platform_c23() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static bool test_platform_c23(void) {
   const enum systems_os_family os = systems_get_os_family();
   const enum systems_arch_family arch = systems_get_arch_family();
   if (os == SYSTEMS_OS_OTHER || arch == SYSTEMS_ARCH_OTHER ||
@@ -90,18 +91,29 @@ static_assert(PRIORITY_LOWEST == 255U, "Lowest priority must be 255");
                 stdc_trailing_zeros_ull(0U) == 64U);
 }
 
-[[nodiscard]] static bool test_bounded_fifo_c23() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static bool test_bounded_fifo_c23(void) {
   struct bounded_fifo fifo = {};
-  uint32_t storage[4] = {};
-  if (bounded_fifo_init(&fifo, storage, 4U, sizeof(uint32_t)) !=
+  uint32_t storage[1] = {};
+  if (bounded_fifo_init(&fifo, storage, 1U, sizeof(uint32_t)) !=
       BOUNDED_FIFO_OK) {
     return false;
   }
   const uint32_t in_val = 0x1234'5678U;
   uint32_t out_val = 0U;
   bool ok = false;
-  if (bounded_fifo_try_push(&fifo, &in_val) == BOUNDED_FIFO_OK &&
+  if (bounded_fifo_pop_for(&fifo, &out_val, 0) == BOUNDED_FIFO_ERR_TIMED_OUT &&
+      bounded_fifo_pop_for(&fifo, &out_val, INT64_MAX) ==
+          BOUNDED_FIFO_ERR_INVALID_ARG &&
+      bounded_fifo_pop_for(&fifo, &out_val, 1'000'000LL) ==
+          BOUNDED_FIFO_ERR_TIMED_OUT &&
+      bounded_fifo_try_push(&fifo, &in_val) == BOUNDED_FIFO_OK &&
       bounded_fifo_size(&fifo) == 1U &&
+      bounded_fifo_push_for(&fifo, &in_val, 0) == BOUNDED_FIFO_ERR_TIMED_OUT &&
+      bounded_fifo_push_for(&fifo, &in_val, INT64_MAX) ==
+          BOUNDED_FIFO_ERR_INVALID_ARG &&
+      bounded_fifo_push_for(&fifo, &in_val, 1'000'000LL) ==
+          BOUNDED_FIFO_ERR_TIMED_OUT &&
       bounded_fifo_try_pop(&fifo, &out_val) == BOUNDED_FIFO_OK &&
       out_val == in_val && bounded_fifo_is_empty(&fifo)) {
     ok = true;
@@ -111,7 +123,8 @@ static_assert(PRIORITY_LOWEST == 255U, "Lowest priority must be 255");
   return ok;
 }
 
-[[nodiscard]] static bool test_bitmap_flip_c23() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static bool test_bitmap_flip_c23(void) {
   uint8_t row[2] = {0x01U, 0x00U};
   if (bitmap_flip_aligned(row, sizeof(row), 16U, 1U) != BITMAP_FLIP_OK) {
     return false;
@@ -144,7 +157,8 @@ static_assert(PRIORITY_LOWEST == 255U, "Lowest priority must be 255");
   return bitmap_reverse_bits_lookup(0x01U) == 0x80U;
 }
 
-[[nodiscard]] static bool test_process_rendezvous_and_shm_pubsub_c23() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static bool test_process_rendezvous_and_shm_pubsub_c23(void) {
   char rdv_name[32] = {};
   char shm_name[32] = {};
   // NOLINTNEXTLINE(google-runtime-int): snprintf %ld matches long.
@@ -197,7 +211,8 @@ static_assert(PRIORITY_LOWEST == 255U, "Lowest priority must be 255");
   return shm_ok;
 }
 
-[[nodiscard]] static bool test_huffman_tree_c23() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static bool test_huffman_tree_c23(void) {
   const struct huffman_symbol_length entries[3] = {
       {.symbol = (uint8_t)'b', .length = 2U},
       {.symbol = (uint8_t)'e', .length = 1U},
@@ -228,7 +243,8 @@ static_assert(PRIORITY_LOWEST == 255U, "Lowest priority must be 255");
                 decoded[3] == (uint8_t)'e');
 }
 
-[[nodiscard]] static bool test_bit_pattern_c23() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static bool test_bit_pattern_c23(void) {
   const uint8_t data[2] = {0xAAU, 0x55U};
   const uint8_t pattern[1] = {0xAAU};
   const enum FoundError res = found(data, 16U, pattern, 8U);
@@ -249,7 +265,8 @@ static void record_c23_task_tick(void* const user_data, const uint64_t now_ns) {
   *last_tick_ns = now_ns;
 }
 
-[[nodiscard]] static bool test_priority_scheduler_c23() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static bool test_priority_scheduler_c23(void) {
   struct priority_queue pq = {};
   if (priority_queue_init(&pq) != PRIORITY_SCHEDULER_OK) {
     return false;
@@ -311,7 +328,8 @@ static void record_c23_task_tick(void* const user_data, const uint64_t now_ns) {
 
 struct c23_test_case {
   const char* name;
-  bool (*fn)();
+  // NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+  bool (*fn)(void);
 };
 
 static const struct c23_test_case k_c23_tests[] = {

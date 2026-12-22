@@ -2224,3 +2224,65 @@ fn test_miri_in_memory_spms_concurrent_seqlock_provenance() {
         let _ = reader.join().expect("reader join");
     }
 }
+
+#[test]
+fn test_tier2_receive_for_overflowing_duration_max() {
+    // requirements: SHMPS-REQ-013, SHMPS-REQ-014
+    let config = ShmPubSubConfig::new(4, 64);
+    let channel = ShmChannel::create_in_memory("/miri_overflow_timeout", config).expect("create");
+    let mut subscriber =
+        ShmSubscriber::attach(&channel, ShmReadMode::InOrder).expect("subscriber attach");
+
+    // 1. Delayed publish while subscriber blocks with `Duration::MAX` (overflowing `Instant::now() + timeout`).
+    let pub_channel = channel.reopen_in_memory().expect("reopen");
+    let writer = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(10));
+        let mut pub_handle = ShmPublisher::attach(&pub_channel).expect("writer attach");
+        pub_handle.publish(b"overflow-safe").expect("publish");
+    });
+
+    let mut rx_buf = [0u8; 64];
+    let sample = subscriber
+        .receive_for(&mut rx_buf, Duration::MAX)
+        .expect("receive_for(Duration::MAX) must not panic");
+    assert_eq!(sample.sequence, 1);
+    assert_eq!(&rx_buf[..sample.size], b"overflow-safe");
+    writer.join().expect("writer join");
+
+    // 2. Blocking `receive_for` & `receive_timeout` with huge overflowing durations wake cleanly on `close()`.
+    let ready = Arc::new(AtomicUsize::new(0));
+    let mut waiters = Vec::with_capacity(2);
+    for (idx, huge_timeout) in [Duration::MAX, Duration::from_secs(u64::MAX)]
+        .into_iter()
+        .enumerate()
+    {
+        let ch = channel.reopen_in_memory().expect("reopen waiter");
+        let ready_ref = Arc::clone(&ready);
+        waiters.push(thread::spawn(move || {
+            let mut sub = ShmSubscriber::attach(&ch, ShmReadMode::InOrder).expect("attach waiter");
+            ready_ref.fetch_add(1, Ordering::SeqCst);
+            let mut buf = [0u8; 64];
+            if idx == 0 {
+                sub.receive_for(&mut buf, huge_timeout)
+            } else {
+                sub.receive_timeout(&mut buf, huge_timeout)
+            }
+        }));
+    }
+
+    while ready.load(Ordering::SeqCst) < 2 {
+        thread::yield_now();
+    }
+    thread::sleep(Duration::from_millis(10));
+
+    let close_start = Instant::now();
+    channel.close();
+    for waiter in waiters {
+        let res = waiter.join().expect("waiter join");
+        assert_eq!(res, Err(ShmPubSubError::Closed));
+    }
+    assert!(
+        close_start.elapsed() < Duration::from_secs(2),
+        "close() failed to wake saturated-deadline waiters promptly"
+    );
+}

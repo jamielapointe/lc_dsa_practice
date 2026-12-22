@@ -6,21 +6,24 @@
 #     "arviz-stats>=1.3.3",
 #     "cyclopts>=5.5.0",
 #     "numpy>=2.5.4",
+#     "nutpie>=0.16.0",
 #     "plotly>=7.1.0",
 #     "polars>=2.1.0",
+#     "pymc>=6.3.2",
 #     "scipy>=1.18.1",
 #     "structlog>=26.1.0",
 # ]
 # ///
-"""Bayesian performance comparison engine using Kruschke's BEST model and ROPE.
+"""Bayesian performance comparison engine using hierarchical Log-Student-t nutpie MCMC.
 
-Performs robust Student-t Bayesian posterior estimation comparing microbenchmark
-latency samples between baseline and candidate implementations, computes P(Better),
-P(Same), P(Worse), effect sizes, ArviZ 95% HDIs/ETIs/ESS/MCSE diagnostics, Polars
-summary tables, and interactive Plotly HTML and Markdown reports.
+Performs multi-chain NUTS MCMC posterior inference (via ``pymc`` and ``nutpie``) on
+log-latency observations across two-group and non-centered hierarchical multi-geometry
+models, gating decision validity strictly on ``R-hat <= 1.01``, ``ESS_bulk >= 400``,
+``ESS_tail >= 400``, and ``divergences == 0``.
 """
 
 import contextlib
+import functools
 import json
 import math
 import shutil
@@ -29,15 +32,17 @@ import sys
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Final, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Annotated, Any, Final, Literal, cast
 
 import structlog
 from cyclopts import App, Parameter
 lazy import arviz_base as azb
 lazy import numpy as np
+lazy import nutpie as _nutpie  # pyright: ignore[reportMissingTypeStubs]
 lazy import plotly.graph_objects as _go  # pyright: ignore[reportMissingTypeStubs]
 lazy import plotly.subplots as _subplots  # pyright: ignore[reportMissingTypeStubs]
 lazy import polars as pl
+lazy import pymc as _pm  # pyright: ignore[reportMissingTypeStubs]
 lazy from arviz_stats.base.array import array_stats
 lazy from scipy import stats
 
@@ -49,12 +54,32 @@ if TYPE_CHECKING:
 
 
 _MIN_SAMPLE_COUNT: Final[int] = 2
-_MONTE_CARLO_SAMPLES: Final[int] = 50_000
-_MONTE_CARLO_SEED: Final[int] = 20261016
-_ZERO_DIV_EPS: Final[float] = 1e-12
-_MAD_SCALE_FACTOR: Final[float] = 1.4826
-_MIN_DF_PRIOR: Final[float] = 2.0
-_MIN_SCALE_FLOOR: Final[float] = 1e-9
+_MIN_RHAT_CHAINS: Final[int] = 2
+_CHAIN_MATRIX_NDIM: Final[int] = 2
+_MIN_MCMC_CHAINS: Final[int] = 4
+_MIN_DRAWS_AND_TUNE: Final[int] = 10
+_MIN_TARGET_ACCEPT: Final[float] = 0.5
+_DEFAULT_MCMC_DRAWS: Final[int] = 1000
+_DEFAULT_MCMC_TUNE: Final[int] = 500
+_DEFAULT_MCMC_CORES: Final[int] = 4
+_DEFAULT_MCMC_SEED: Final[int] = 20261222
+_DEFAULT_TARGET_ACCEPT: Final[float] = 0.90
+_HIER_TARGET_ACCEPT: Final[float] = 0.95
+
+MAX_RHAT_THRESHOLD: Final[float] = 1.01
+MIN_ESS_BULK_THRESHOLD: Final[float] = 400.0
+MIN_ESS_TAIL_THRESHOLD: Final[float] = 400.0
+MAX_DIVERGENCES_THRESHOLD: Final[int] = 0
+
+_MIN_LOG_SCALE_FLOOR: Final[float] = 1e-3
+_QUANTIZATION_SIGMA_FLOOR: Final[float] = 0.05
+_PRIOR_LOC_SIGMA: Final[float] = 2.5
+_PRIOR_LOG_SIGMA_SD: Final[float] = 1.0
+_PRIOR_TAU_DELTA_SD: Final[float] = 1.5
+_NU_GAMMA_ALPHA: Final[float] = 2.0
+_NU_GAMMA_BETA: Final[float] = 0.1
+_TAIL_PROB_BOUNDS: Final[tuple[float, float]] = (0.05, 0.95)
+
 _PCT_SCALE: Final[float] = 100.0
 _NS_PER_US: Final[float] = 1000.0
 _DEFAULT_CRED_MASS: Final[float] = 0.95
@@ -72,9 +97,6 @@ type PlotlyTemplate = Literal["plotly_white", "plotly_dark"]
 
 def _get_logger(name: str = __name__) -> structlog.stdlib.BoundLogger:
     """Create a structlog logger strictly bound to ``sys.stderr``.
-
-    Args:
-        name: Logical logger identifier.
 
     Returns:
         Configured structlog logger emitting JSON lines to stderr.
@@ -102,6 +124,7 @@ _VERDICT_ICONS: Final[frozendict[str, str]] = frozendict[str, str]() | {
     "REVERT_REGRESSION": "❌ Regressed",
     "POSSIBLE_REGRESSION": "⚠️ Slower",
     "INCONCLUSIVE": "❓ Inconclusive",
+    "NON_CONVERGED_INVALID": "🚫 Non-Converged",
 }
 
 _PLOTLY_COLORS: Final[frozendict[str, str]] = frozendict[str, str]() | {
@@ -112,92 +135,48 @@ _PLOTLY_COLORS: Final[frozendict[str, str]] = frozendict[str, str]() | {
 }
 
 
-class _HdiCallable(Protocol):
-    def __call__(
-        self,
-        ary: NDArray[np.float64],
-        prob: float,
-    ) -> NDArray[np.float64]: ...
+@dataclass(frozen=True, slots=True, kw_only=True)
+class McmcSamplingConfig:
+    """Configuration for deterministic multi-chain ``nutpie`` NUTS sampling."""
+
+    draws: int = _DEFAULT_MCMC_DRAWS
+    tune: int = _DEFAULT_MCMC_TUNE
+    chains: int = _MIN_MCMC_CHAINS
+    cores: int = _DEFAULT_MCMC_CORES
+    seed: int = _DEFAULT_MCMC_SEED
+    target_accept: float = _DEFAULT_TARGET_ACCEPT
+
+    def validate(self) -> None:
+        """Validate MCMC chain count, draw count, warmup length, and target accept.
+
+        Raises:
+            ValueError: If chain count, draw/tune depth, or target_accept is invalid.
+        """
+        if self.chains < _MIN_MCMC_CHAINS:
+            msg = f"MCMC chains must be >= {_MIN_MCMC_CHAINS} (got {self.chains})"
+            raise ValueError(msg)
+        if self.draws < _MIN_DRAWS_AND_TUNE or self.tune < _MIN_DRAWS_AND_TUNE:
+            msg = f"draws and tune must be >= {_MIN_DRAWS_AND_TUNE}"
+            raise ValueError(msg)
+        if not _MIN_TARGET_ACCEPT < self.target_accept < 1.0:
+            msg = f"target_accept must lie in ({_MIN_TARGET_ACCEPT}, 1.0)"
+            raise ValueError(msg)
 
 
-class _ScalarStatCallable(Protocol):
-    def __call__(self, ary: NDArray[np.float64]) -> float | NDArray[np.float64]: ...
+@dataclass(frozen=True, slots=True)
+class PosteriorGroupChains:
+    """Back-transformed multi-chain log-latency posteriors for one benchmark pair."""
 
-
-class _PlotlyTrace(Protocol):
-    pass
-
-
-class _PlotlyFigure(Protocol):
-    def add_trace(
-        self,
-        trace: _PlotlyTrace,
-        row: int | None = None,
-        col: int | None = None,
-    ) -> _PlotlyFigure: ...
-
-    def update_layout(
-        self,
-        *,
-        title_text: str | None = None,
-        barmode: str | None = None,
-        height: int | None = None,
-        showlegend: bool | None = None,
-        template: str | None = None,
-    ) -> _PlotlyFigure: ...
-
-    def write_html(self, file: str, *, include_plotlyjs: bool = True) -> None: ...
-
-
-class _PlotlyGoModule(Protocol):
-    def Bar(  # ruff: ignore[non-lowercase-function-name]
-        self,
-        *,
-        name: str,
-        x: Sequence[str],
-        y: Sequence[float],
-        marker_color: str | Sequence[str] | None = None,
-        error_y: dict[str, object] | None = None,
-    ) -> _PlotlyTrace: ...
-
-    def Scatter(  # ruff: ignore[non-lowercase-function-name]
-        self,
-        *,
-        name: str,
-        x: Sequence[int],
-        y: Sequence[float],
-        mode: str,
-        line: dict[str, str] | None = None,
-    ) -> _PlotlyTrace: ...
-
-
-class _PlotlySubplotsModule(Protocol):
-    def make_subplots(
-        self,
-        *,
-        rows: int,
-        cols: int,
-        subplot_titles: tuple[str, ...],
-        vertical_spacing: float,
-        horizontal_spacing: float,
-    ) -> _PlotlyFigure: ...
+    mu_log_base: NDArray[np.float64]
+    mu_log_cand: NDArray[np.float64]
+    sigma_log_base: NDArray[np.float64]
+    sigma_log_cand: NDArray[np.float64]
+    divergences: int
 
 
 @dataclass(frozen=True, slots=True)
 class BestResult:
-    """Statistical outcome of Bayesian BEST + ROPE analysis.
-
-    Attributes:
-        p_better: Posterior probability candidate is faster than baseline by > ROPE.
-        p_same: Posterior probability candidate is practically equivalent within ROPE.
-        p_worse: Posterior probability candidate is slower than baseline by > ROPE.
-        effect_size: Standardized effect size (Bayesian Cohen's d equivalent).
-        hdi_95: 95% Highest Density Interval of relative latency difference.
-        baseline_mean: Location parameter (mean latency) of baseline in ns.
-        candidate_mean: Location parameter (mean latency) of candidate in ns.
-        relative_diff_percent: Relative mean difference ((candidate - baseline) / baseline) * 100.
-        verdict: Categorical decision ('PROCEED_PROMOTE', 'EQUIVALENT', 'REVERT_REGRESSION', 'INCONCLUSIVE').
-    """
+    """Statistical outcome of Bayesian Log-Student-t MCMC + ROPE analysis."""
 
     p_better: float
     p_same: float
@@ -208,27 +187,56 @@ class BestResult:
     candidate_mean: float
     relative_diff_percent: float
     verdict: str
+    rhat: float = 1.0
+    ess_bulk: float = MIN_ESS_BULK_THRESHOLD
+    ess_tail: float = MIN_ESS_TAIL_THRESHOLD
+    divergences: int = 0
+    converged: bool = True
+    decision_valid: bool = True
+    p_inconclusive: float = 0.0
 
 
-# Backwards-compatible alias for survey report references
 BayesianComparisonResult = BestResult
 
 
 @dataclass(frozen=True, slots=True)
 class PosteriorDiagnostics:
-    """ArviZ posterior diagnostics for relative percentage latency difference.
-
-    Attributes:
-        hdi_95: 95% Highest Density Interval in percentage points.
-        eti_95: 95% Equal-Tailed Interval in percentage points.
-        ess: Bulk effective sample size estimated via ArviZ.
-        mcse: Monte Carlo standard error of posterior mean estimated via ArviZ.
-    """
+    """ArviZ multi-chain posterior diagnostics for relative percentage latency delta."""
 
     hdi_95: tuple[float, float]
     eti_95: tuple[float, float]
     ess: float
     mcse: float
+    ess_bulk: float = MIN_ESS_BULK_THRESHOLD
+    ess_tail: float = MIN_ESS_TAIL_THRESHOLD
+    rhat: float = 1.0
+    divergences: int = 0
+    converged: bool = True
+
+
+def is_mcmc_converged(
+    *,
+    rhat: float,
+    ess_bulk: float,
+    ess_tail: float,
+    divergences: int,
+    chains: int = _MIN_MCMC_CHAINS,
+) -> bool:
+    """Return ``True`` iff multi-chain MCMC passes R-hat, ESS, and divergence gates.
+
+    Returns:
+        Boolean decision-validity verdict.
+    """
+    return (
+        chains >= _MIN_MCMC_CHAINS
+        and divergences == MAX_DIVERGENCES_THRESHOLD
+        and math.isfinite(rhat)
+        and rhat <= MAX_RHAT_THRESHOLD
+        and math.isfinite(ess_bulk)
+        and ess_bulk >= MIN_ESS_BULK_THRESHOLD
+        and math.isfinite(ess_tail)
+        and ess_tail >= MIN_ESS_TAIL_THRESHOLD
+    )
 
 
 def compute_hdi(
@@ -236,12 +244,6 @@ def compute_hdi(
     cred_mass: float = _DEFAULT_CRED_MASS,
 ) -> tuple[float, float]:
     """Compute the Highest Density Interval (HDI) containing ``cred_mass`` of mass.
-
-    Uses ``arviz_stats.base.array.array_stats.hdi`` after validating bounds.
-
-    Args:
-        samples: 1D sequence or array of posterior samples.
-        cred_mass: Credible mass fraction in ``(0.0, 1.0]`` (default 0.95).
 
     Returns:
         Tuple of ``(hdi_low, hdi_high)``.
@@ -260,28 +262,72 @@ def compute_hdi(
     if arr.size == 1 or cred_mass >= 1.0:
         return (float(np.min(arr)), float(np.max(arr)))
 
-    hdi_fn = cast("_HdiCallable", array_stats.hdi)
-    bounds = np.asarray(hdi_fn(arr, cred_mass), dtype=np.float64).ravel()
-    low = float(bounds[0])
-    high = float(bounds[1])
-    return (min(low, high), max(low, high))
+    stats_any = cast("Any", array_stats)
+    bounds = np.asarray(stats_any.hdi(arr, cred_mass), dtype=np.float64).ravel()
+    return (
+        min(float(bounds[0]), float(bounds[1])),
+        max(float(bounds[0]), float(bounds[1])),
+    )
+
+
+def chain_diagnostics_triplet(
+    chains_2d: NDArray[np.float64],
+) -> tuple[float, float, float]:
+    """Compute ``(rhat, ess_bulk, ess_tail)`` on a ``(chains, draws)`` array.
+
+    Returns:
+        Tuple of ``(rhat, ess_bulk, ess_tail)``.
+    """
+    stats_any = cast("Any", array_stats)
+    n_chains, n_draws = chains_2d.shape
+    total_draws = float(n_chains * n_draws)
+
+    ess_bulk_raw = float(np.asarray(stats_any.ess(chains_2d, method="bulk")).item())
+    ess_tail_raw = float(
+        np.asarray(
+            stats_any.ess(chains_2d, method="tail", prob=_TAIL_PROB_BOUNDS)
+        ).item()
+    )
+    ess_bulk = ess_bulk_raw if math.isfinite(ess_bulk_raw) else total_draws
+    ess_tail = ess_tail_raw if math.isfinite(ess_tail_raw) else total_draws
+    if n_chains < _MIN_RHAT_CHAINS:
+        return math.nan, ess_bulk, ess_tail
+    rhat_val = float(np.asarray(stats_any.rhat(chains_2d)).item())
+    return (rhat_val if math.isfinite(rhat_val) else 1.0), ess_bulk, ess_tail
+
+
+def _compute_eti(
+    flat_pct: NDArray[np.float64],
+    hdi_bounds: tuple[float, float],
+    cred_mass: float,
+) -> tuple[float, float]:
+    """Compute Equal-Tailed Interval bounds matching ``cred_mass``.
+
+    Returns:
+        Tuple of ``(eti_low, eti_high)``.
+    """
+    if flat_pct.size == 1 or cred_mass >= 1.0:
+        return hdi_bounds
+    eti_raw = np.asarray(
+        cast("Any", array_stats).eti(flat_pct, cred_mass),
+        dtype=np.float64,
+    ).ravel()
+    return (
+        min(float(eti_raw[0]), float(eti_raw[1])),
+        max(float(eti_raw[0]), float(eti_raw[1])),
+    )
 
 
 def compute_arviz_diagnostics(
     delta_samples: NDArray[np.float64] | Sequence[float],
     cred_mass: float = _DEFAULT_CRED_MASS,
+    *,
+    divergences: int = 0,
 ) -> PosteriorDiagnostics:
     """Compute ArviZ ``DataTree`` posterior diagnostics for relative deltas.
 
-    Constructs an ArviZ ``DataTree`` via ``arviz_base.from_dict`` on the percentage
-    difference chain and computes HDI, ETI, bulk ESS, and MCSE via ``arviz_stats``.
-
-    Args:
-        delta_samples: Fractional difference draws ``(mu_cand - mu_base) / mu_base``.
-        cred_mass: Credible mass fraction in ``(0.0, 1.0]`` (default 0.95).
-
     Returns:
-        ``PosteriorDiagnostics`` with percentage HDI, ETI, ESS, and MCSE.
+        ``PosteriorDiagnostics`` with HDI, ETI, bulk/tail ESS, R-hat, MCSE, and gate.
 
     Raises:
         ValueError: If ``delta_samples`` is empty or ``cred_mass`` is invalid.
@@ -290,129 +336,162 @@ def compute_arviz_diagnostics(
         msg = f"cred_mass must be in (0.0, 1.0] (got {cred_mass})"
         raise ValueError(msg)
 
-    pct_draws = np.asarray(delta_samples, dtype=np.float64).ravel() * _PCT_SCALE
-    if pct_draws.size == 0:
+    raw_arr = np.asarray(delta_samples, dtype=np.float64)
+    if raw_arr.size == 0:
         msg = "delta_samples must not be empty"
         raise ValueError(msg)
 
-    dt = azb.from_dict({"posterior": {"delta_pct": pct_draws[None, :]}})
+    pct_2d = (
+        raw_arr * _PCT_SCALE
+        if raw_arr.ndim == _CHAIN_MATRIX_NDIM
+        else raw_arr.ravel()[None, :] * _PCT_SCALE
+    )
+    dt = azb.from_dict({"posterior": {"delta_pct": pct_2d}})
     chain_arr = np.asarray(dt["posterior"]["delta_pct"].to_numpy(), dtype=np.float64)
 
-    hdi_bounds = compute_hdi(chain_arr[0], cred_mass=cred_mass)
-    if chain_arr.shape[1] == 1 or cred_mass >= 1.0:
-        eti_bounds = hdi_bounds
-    else:
-        eti_fn = cast("_HdiCallable", array_stats.eti)
-        eti_raw = np.asarray(eti_fn(chain_arr[0], cred_mass), dtype=np.float64).ravel()
-        eti_bounds = (
-            min(float(eti_raw[0]), float(eti_raw[1])),
-            max(float(eti_raw[0]), float(eti_raw[1])),
-        )
-
-    ess_fn = cast("_ScalarStatCallable", array_stats.ess)
-    mcse_fn = cast("_ScalarStatCallable", array_stats.mcse)
-    ess_val = float(np.asarray(ess_fn(chain_arr)).item())
-    mcse_val = float(np.asarray(mcse_fn(chain_arr)).item())
+    hdi_bounds = compute_hdi(chain_arr, cred_mass=cred_mass)
+    eti_bounds = _compute_eti(chain_arr.ravel(), hdi_bounds, cred_mass)
+    mcse_val = float(np.asarray(cast("Any", array_stats).mcse(chain_arr)).item())
+    rhat_val, ess_bulk, ess_tail = chain_diagnostics_triplet(chain_arr)
+    converged = is_mcmc_converged(
+        rhat=rhat_val,
+        ess_bulk=ess_bulk,
+        ess_tail=ess_tail,
+        divergences=divergences,
+        chains=int(chain_arr.shape[0]),
+    )
     return PosteriorDiagnostics(
         hdi_95=hdi_bounds,
         eti_95=eti_bounds,
-        ess=ess_val if math.isfinite(ess_val) else float(chain_arr.shape[1]),
+        ess=ess_bulk,
         mcse=mcse_val if math.isfinite(mcse_val) else 0.0,
+        ess_bulk=ess_bulk,
+        ess_tail=ess_tail,
+        rhat=rhat_val,
+        divergences=divergences,
+        converged=converged,
     )
 
 
-def _fit_student_t(y: NDArray[np.float64]) -> tuple[float, float, float]:
-    """Robustly fits Student-t distribution (df, loc, scale) using standardized data.
-
-    Standardizes by median and median absolute deviation (MAD) to guarantee numerical
-    stability across all magnitude scales (e.g. nanoseconds to milliseconds).
-
-    Args:
-        y: 1D array of latency measurements.
+def _validate_positive_latency_samples(
+    samples: NDArray[np.float64] | Sequence[float],
+    label: str,
+) -> NDArray[np.float64]:
+    """Validate 1D positive finite latency observations for Log-Student-t MCMC.
 
     Returns:
-        Tuple of (df, loc, scale).
+        Validated 1D float64 NumPy array.
+
+    Raises:
+        ValueError: If fewer than 2 samples, non-1D, non-finite, or non-positive.
     """
-    n = len(y)
-    shift = float(np.median(y))
-    mad = float(np.median(np.abs(y - shift)))
-    spread = _MAD_SCALE_FACTOR * mad if mad > 0.0 else (float(np.std(y, ddof=1)) or 1.0)
-    min_scale = _MIN_SCALE_FLOOR * max(abs(shift), 1.0)
-
-    z = (y - shift) / spread
-    try:
-        df, loc_z, scale_z = stats.t.fit(z)
-        loc = float(loc_z * spread + shift)
-        scale = max(float(scale_z * spread), min_scale)
-        df = max(float(df), 1.0)
-    except RuntimeError, ValueError:
-        loc = shift
-        scale = max(spread, min_scale)
-        df = max(float(n - 1), 1.0)
-
-    return df, loc, scale
+    arr = np.asarray(samples, dtype=np.float64)
+    if arr.ndim != 1 or arr.size < _MIN_SAMPLE_COUNT:
+        msg = (
+            f"Sample sizes must be >= {_MIN_SAMPLE_COUNT} for {label} (got {arr.size})"
+        )
+        raise ValueError(msg)
+    if not np.all(np.isfinite(arr)):
+        msg = f"Latency samples for {label} must be finite"
+        raise ValueError(msg)
+    if not np.all(arr > 0.0):
+        msg = f"Latency samples for {label} must be strictly positive"
+        raise ValueError(msg)
+    return arr
 
 
-def _sample_relative_deltas(
-    y1: NDArray[np.float64],
-    y2: NDArray[np.float64],
-) -> tuple[NDArray[np.float64], float, float, float, float]:
-    """Fit baseline/candidate Student-t models and draw relative posterior deltas.
-
-    Args:
-        y1: Baseline latency samples.
-        y2: Candidate latency samples.
+def _robust_log_scale(log_y: NDArray[np.float64]) -> float:
+    """Compute robust normal-consistent dispersion on log-latency observations.
 
     Returns:
-        Tuple of ``(delta_draws, loc1, loc2, scale1, scale2)``.
+        Strictly positive scale estimate.
     """
-    min_scale = _MIN_SCALE_FLOOR * max(
-        float(np.abs(np.mean(y1))),
-        float(np.abs(np.mean(y2))),
-        1.0,
+    mad_norm = float(stats.median_abs_deviation(log_y, scale="normal"))
+    sample_sd = float(np.std(log_y, ddof=1)) if log_y.size > 1 else 0.0
+    return max(mad_norm, sample_sd, _MIN_LOG_SCALE_FLOOR)
+
+
+@functools.lru_cache(maxsize=1)
+def _compile_two_group_log_student_t() -> object:
+    """Compile and cache the two-group Log-Student-t PyMC model via ``nutpie``.
+
+    Returns:
+        Reusable ``nutpie`` compiled model.
+    """
+    pm_any = cast("Any", _pm)
+    with pm_any.Model() as model:
+        g_idx = pm_any.Data("g_idx", np.array([0, 0, 1, 1], dtype=np.int64))
+        z_obs = pm_any.Data("z_obs", np.array([-0.1, 0.1, -0.1, 0.1], dtype=np.float64))
+        mu_g = pm_any.Normal("mu_g", mu=0.0, sigma=_PRIOR_LOC_SIGMA, shape=(2,))
+        sigma_g = pm_any.Deterministic(
+            "sigma_g",
+            pm_any.LogNormal("sigma_raw", mu=0.0, sigma=_PRIOR_LOG_SIGMA_SD, shape=(2,))
+            + _QUANTIZATION_SIGMA_FLOOR,
+        )
+        nu = pm_any.Deterministic(
+            "nu",
+            pm_any.Gamma("nu_raw", alpha=_NU_GAMMA_ALPHA, beta=_NU_GAMMA_BETA) + 1.0,
+        )
+        pm_any.StudentT(
+            "obs", nu=nu, mu=mu_g[g_idx], sigma=sigma_g[g_idx], observed=z_obs
+        )
+    return cast(
+        "object", cast("Any", _nutpie).compile_pymc_model(model, freeze_model=False)
     )
 
-    df1, loc1, scale1 = _fit_student_t(y1)
-    df2, loc2, scale2 = _fit_student_t(y2)
 
-    se1 = max(
-        math.sqrt((scale1**2 / len(y1)) * ((df1 + 3.0) / (df1 + 1.0))),
-        min_scale,
-    )
-    se2 = max(
-        math.sqrt((scale2**2 / len(y2)) * ((df2 + 3.0) / (df2 + 1.0))),
-        min_scale,
-    )
+@functools.lru_cache(maxsize=16)
+def _compile_hierarchical_log_student_t(n_blocks: int) -> object:
+    """Compile and cache the non-centered hierarchical multi-block Log-Student-t model.
 
-    rng = np.random.default_rng(_MONTE_CARLO_SEED)
-    post_mu1 = np.asarray(
-        stats.t.rvs(
-            df=max(df1, _MIN_DF_PRIOR),
-            loc=loc1,
-            scale=se1,
-            size=_MONTE_CARLO_SAMPLES,
-            random_state=rng,
-        ),
-        dtype=np.float64,
+    Returns:
+        Reusable ``nutpie`` compiled model accepting ``g_idx``, ``b_idx``, ``z_obs``.
+    """
+    pm_any = cast("Any", _pm)
+    sign = np.array([[-0.5], [0.5]], dtype=np.float64)
+    with pm_any.Model() as model:
+        g_idx = pm_any.Data("g_idx", np.array([0, 0, 1, 1], dtype=np.int64))
+        b_idx = pm_any.Data(
+            "b_idx",
+            np.array([0, 1 % n_blocks, 0, 1 % n_blocks], dtype=np.int64),
+        )
+        z_obs = pm_any.Data("z_obs", np.array([-0.1, 0.1, -0.1, 0.1], dtype=np.float64))
+        alpha_b = pm_any.Normal(
+            "alpha_b", mu=0.0, sigma=_PRIOR_LOC_SIGMA, shape=(n_blocks,)
+        )
+        delta_b = pm_any.Deterministic(
+            "delta_b",
+            pm_any.Normal("mu_delta", mu=0.0, sigma=_PRIOR_LOC_SIGMA)
+            + pm_any.HalfNormal("tau_delta", sigma=_PRIOR_TAU_DELTA_SD)
+            * pm_any.ZeroSumNormal("eta_b", sigma=1.0, shape=(n_blocks,)),
+        )
+        theta_gb = pm_any.Deterministic(
+            "theta_gb", alpha_b[None, :] + sign * delta_b[None, :]
+        )
+        sigma_gb = pm_any.Deterministic(
+            "sigma_gb",
+            pm_any.LogNormal(
+                "sigma_raw",
+                mu=0.0,
+                sigma=_PRIOR_LOG_SIGMA_SD,
+                shape=(2, n_blocks),
+            )
+            + _QUANTIZATION_SIGMA_FLOOR,
+        )
+        nu = pm_any.Deterministic(
+            "nu",
+            pm_any.Gamma("nu_raw", alpha=_NU_GAMMA_ALPHA, beta=_NU_GAMMA_BETA) + 1.0,
+        )
+        pm_any.StudentT(
+            "obs",
+            nu=nu,
+            mu=theta_gb[g_idx, b_idx],
+            sigma=sigma_gb[g_idx, b_idx],
+            observed=z_obs,
+        )
+    return cast(
+        "object", cast("Any", _nutpie).compile_pymc_model(model, freeze_model=False)
     )
-    post_mu2 = np.asarray(
-        stats.t.rvs(
-            df=max(df2, _MIN_DF_PRIOR),
-            loc=loc2,
-            scale=se2,
-            size=_MONTE_CARLO_SAMPLES,
-            random_state=rng,
-        ),
-        dtype=np.float64,
-    )
-
-    post_mu1_safe = np.where(
-        np.abs(post_mu1) < _ZERO_DIV_EPS,
-        _ZERO_DIV_EPS,
-        post_mu1,
-    )
-    delta = (post_mu2 - post_mu1_safe) / post_mu1_safe
-    return delta, loc1, loc2, scale1, scale2
 
 
 def _compute_rope_probabilities(
@@ -421,38 +500,32 @@ def _compute_rope_probabilities(
 ) -> tuple[float, float, float]:
     """Compute normalized ``(p_better, p_same, p_worse)`` over ROPE bounds.
 
-    Args:
-        delta: Posterior draws of relative latency change.
-        rope_fraction: Half-width of practical equivalence interval.
-
     Returns:
         Normalized tuple ``(p_better, p_same, p_worse)`` summing to 1.0.
     """
     raw_p_better = float(np.mean(delta < -rope_fraction))
     raw_p_same = float(np.mean((delta >= -rope_fraction) & (delta <= rope_fraction)))
     raw_p_worse = float(np.mean(delta > rope_fraction))
-
     prob_sum = raw_p_better + raw_p_same + raw_p_worse
     if prob_sum > 0.0:
-        return (
-            raw_p_better / prob_sum,
-            raw_p_same / prob_sum,
-            raw_p_worse / prob_sum,
-        )
+        return raw_p_better / prob_sum, raw_p_same / prob_sum, raw_p_worse / prob_sum
     return 0.0, 1.0, 0.0
 
 
-def _determine_verdict(p_better: float, p_same: float, p_worse: float) -> str:
-    """Map posterior probabilities to the categorical decision verdict.
-
-    Args:
-        p_better: Posterior probability candidate beats ROPE.
-        p_same: Posterior probability candidate lies within ROPE.
-        p_worse: Posterior probability candidate regresses beyond ROPE.
+def _determine_verdict(
+    p_better: float,
+    p_same: float,
+    p_worse: float,
+    *,
+    decision_valid: bool = True,
+) -> str:
+    """Map posterior probabilities and MCMC convergence gate to a decision verdict.
 
     Returns:
         Verdict string identifier.
     """
+    if not decision_valid:
+        return "NON_CONVERGED_INVALID"
     if p_better >= _PROMOTE_P_BETTER and p_worse <= _PROMOTE_MAX_P_WORSE:
         return "PROCEED_PROMOTE"
     if p_same >= _EQUIV_P_SAME and p_worse <= _PROMOTE_MAX_P_WORSE:
@@ -464,75 +537,368 @@ def _determine_verdict(p_better: float, p_same: float, p_worse: float) -> str:
     return "INCONCLUSIVE"
 
 
+def _joint_group_convergence(
+    chains: PosteriorGroupChains,
+    diag_delta: PosteriorDiagnostics,
+    n_chains: int,
+) -> tuple[float, float, float, bool]:
+    """Combine delta and group location diagnostics into worst-case convergence stats.
+
+    Returns:
+        Tuple of ``(worst_rhat, min_ess_bulk, min_ess_tail, converged)``.
+    """
+    rhat_b, ess_b_bulk, ess_b_tail = chain_diagnostics_triplet(chains.mu_log_base)
+    rhat_c, ess_c_bulk, ess_c_tail = chain_diagnostics_triplet(chains.mu_log_cand)
+    worst_rhat = max(diag_delta.rhat, rhat_b, rhat_c)
+    min_ess_bulk = min(diag_delta.ess_bulk, ess_b_bulk, ess_c_bulk)
+    min_ess_tail = min(diag_delta.ess_tail, ess_b_tail, ess_c_tail)
+    converged = is_mcmc_converged(
+        rhat=worst_rhat,
+        ess_bulk=min_ess_bulk,
+        ess_tail=min_ess_tail,
+        divergences=chains.divergences,
+        chains=n_chains,
+    )
+    return worst_rhat, min_ess_bulk, min_ess_tail, converged
+
+
+def summarize_posterior_chains(
+    chains: PosteriorGroupChains,
+    rope_fraction: float,
+) -> BestResult:
+    """Summarize multi-chain log-latency posterior draws into a gated ``BestResult``.
+
+    Returns:
+        ``BestResult`` with ROPE probabilities, HDI, and strict MCMC convergence gate.
+    """
+    delta_log = chains.mu_log_cand - chains.mu_log_base
+    delta_rel = np.expm1(delta_log)
+    p_better, p_same, p_worse = _compute_rope_probabilities(delta_rel, rope_fraction)
+    diag_delta = compute_arviz_diagnostics(
+        delta_rel,
+        cred_mass=_DEFAULT_CRED_MASS,
+        divergences=chains.divergences,
+    )
+    worst_rhat, min_ess_bulk, min_ess_tail, converged = _joint_group_convergence(
+        chains,
+        diag_delta,
+        int(delta_rel.shape[0]),
+    )
+    pooled_log_sigma = math.sqrt(
+        0.5
+        * (
+            float(np.median(chains.sigma_log_base)) ** 2
+            + float(np.median(chains.sigma_log_cand)) ** 2
+        )
+    )
+    effect_size = (
+        float(np.mean(delta_log)) / pooled_log_sigma if pooled_log_sigma > 0.0 else 0.0
+    )
+    return BestResult(
+        p_better=p_better,
+        p_same=p_same,
+        p_worse=p_worse,
+        effect_size=effect_size,
+        hdi_95=diag_delta.hdi_95,
+        baseline_mean=float(np.exp(np.mean(chains.mu_log_base))),
+        candidate_mean=float(np.exp(np.mean(chains.mu_log_cand))),
+        relative_diff_percent=float(np.mean(delta_rel) * _PCT_SCALE),
+        verdict=_determine_verdict(p_better, p_same, p_worse, decision_valid=converged),
+        rhat=worst_rhat,
+        ess_bulk=min_ess_bulk,
+        ess_tail=min_ess_tail,
+        divergences=chains.divergences,
+        converged=converged,
+        decision_valid=converged,
+        p_inconclusive=(
+            float(1.0 - max(p_better, p_same, p_worse)) if converged else 1.0
+        ),
+    )
+
+
+def _run_nutpie_sampler(compiled: object, cfg: McmcSamplingConfig) -> object:
+    """Execute ``nutpie.sample`` deterministically with progress bar disabled.
+
+    Returns:
+        Sampled multi-chain ``DataTree`` trace.
+    """
+    return cast(
+        "object",
+        cast("Any", _nutpie).sample(
+            compiled,
+            draws=cfg.draws,
+            tune=cfg.tune,
+            chains=cfg.chains,
+            cores=cfg.cores,
+            seed=cfg.seed,
+            target_accept=cfg.target_accept,
+            progress_bar=False,
+            save_warmup=False,
+        ),
+    )
+
+
+def sample_two_group_log_student_t(
+    baseline_samples: NDArray[np.float64] | Sequence[float],
+    candidate_samples: NDArray[np.float64] | Sequence[float],
+    *,
+    mcmc_config: McmcSamplingConfig | None = None,
+) -> PosteriorGroupChains:
+    """Sample the two-group Log-Student-t posterior with ``pymc`` + ``nutpie``.
+
+    Returns:
+        Back-transformed multi-chain log-latency posteriors and divergence count.
+    """
+    cfg = mcmc_config if mcmc_config is not None else McmcSamplingConfig()
+    cfg.validate()
+
+    log_base = np.log(_validate_positive_latency_samples(baseline_samples, "baseline"))
+    log_cand = np.log(
+        _validate_positive_latency_samples(candidate_samples, "candidate")
+    )
+    med_base, med_cand = float(np.median(log_base)), float(np.median(log_cand))
+    scale_base, scale_cand = _robust_log_scale(log_base), _robust_log_scale(log_cand)
+
+    compiled = cast("Any", _compile_two_group_log_student_t()).with_data(
+        g_idx=np.concatenate([
+            np.zeros(log_base.size, dtype=np.int64),
+            np.ones(log_cand.size, dtype=np.int64),
+        ]),
+        z_obs=np.concatenate([
+            (log_base - med_base) / scale_base,
+            (log_cand - med_cand) / scale_cand,
+        ]),
+    )
+    trace = cast("Any", _run_nutpie_sampler(compiled, cfg))
+    mu_std = np.asarray(trace["posterior"]["mu_g"].to_numpy(), dtype=np.float64)
+    sig_std = np.asarray(trace["posterior"]["sigma_g"].to_numpy(), dtype=np.float64)
+    div_arr = np.asarray(trace["sample_stats"]["diverging"].to_numpy(), dtype=np.bool_)
+
+    return PosteriorGroupChains(
+        mu_log_base=med_base + scale_base * mu_std[..., 0],
+        mu_log_cand=med_cand + scale_cand * mu_std[..., 1],
+        sigma_log_base=scale_base * sig_std[..., 0],
+        sigma_log_cand=scale_cand * sig_std[..., 1],
+        divergences=int(np.sum(div_arr)),
+    )
+
+
 def analyze_benchmark(
     baseline_samples: NDArray[np.float64] | Sequence[float],
     candidate_samples: NDArray[np.float64] | Sequence[float],
     rope_fraction: float = 0.02,
+    *,
+    mcmc_config: McmcSamplingConfig | None = None,
 ) -> BestResult:
-    """Analyzes benchmark latency samples using Bayesian BEST (Student-t) with ROPE.
-
-    Computes posterior distributions for baseline and candidate execution times,
-    evaluating relative difference ``Delta = (candidate - baseline) / baseline``.
-    Because lower latency is faster (better):
-
-    - ``P(Better)``: ``Delta < -rope_fraction``
-    - ``P(Same)``: ``-rope_fraction <= Delta <= rope_fraction``
-    - ``P(Worse)``: ``Delta > rope_fraction``
-
-    Probabilities are normalized to guarantee ``sum(P) == 1.0``.
-
-    Args:
-        baseline_samples: Baseline latency samples (e.g. in nanoseconds).
-        candidate_samples: Candidate latency samples (e.g. in nanoseconds).
-        rope_fraction: Region of Practical Equivalence half-width (e.g. 0.02 for 2%).
+    """Analyze paired benchmark latencies via two-group Log-Student-t ``nutpie`` MCMC.
 
     Returns:
-        BestResult with posterior probabilities, effect size, HDI, and verdict.
+        ``BestResult`` with posterior ROPE probabilities, HDI, and convergence gates.
 
     Raises:
-        ValueError: If sample sizes are < 2 or rope_fraction is negative.
+        ValueError: If sample sizes are < 2, non-positive, non-finite, or
+            ``rope_fraction < 0.0``.
     """
     if rope_fraction < 0.0:
         msg = f"rope_fraction must be non-negative (got {rope_fraction})"
         raise ValueError(msg)
 
-    y1 = np.asarray(baseline_samples, dtype=np.float64)
-    y2 = np.asarray(candidate_samples, dtype=np.float64)
-    if len(y1) < _MIN_SAMPLE_COUNT or len(y2) < _MIN_SAMPLE_COUNT:
-        msg = (
-            "Sample sizes must be >= 2 "
-            f"(got n_baseline={len(y1)}, n_candidate={len(y2)})"
+    chains = sample_two_group_log_student_t(
+        baseline_samples,
+        candidate_samples,
+        mcmc_config=mcmc_config,
+    )
+    return summarize_posterior_chains(chains, rope_fraction)
+
+
+compute_best_comparison = analyze_benchmark
+
+
+@dataclass(frozen=True, slots=True)
+class _HierarchicalStandardization:
+    """Standardized multi-block vectors and affine back-transformation constants."""
+
+    g_idx: NDArray[np.int64]
+    b_idx: NDArray[np.int64]
+    z_obs: NDArray[np.float64]
+    block_midpoints: tuple[float, ...]
+    mean_shift: float
+    pooled_scale: float
+
+
+def _encode_hierarchical_blocks(
+    log_pairs: Sequence[tuple[NDArray[np.float64], NDArray[np.float64]]],
+    midpoints: Sequence[float],
+    mean_shift: float,
+    pooled_scale: float,
+) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.float64]]:
+    """Pack per-block log-latencies into contiguous standardized index/value vectors.
+
+    Returns:
+        Tuple of ``(g_idx, b_idx, z_obs)`` NumPy arrays.
+    """
+    z_parts: list[NDArray[np.float64]] = []
+    g_parts: list[NDArray[np.int64]] = []
+    b_parts: list[NDArray[np.int64]] = []
+    for block_idx, (l_base, l_cand) in enumerate(log_pairs):
+        z_parts.extend([
+            (l_base - (midpoints[block_idx] - 0.5 * mean_shift)) / pooled_scale,
+            (l_cand - (midpoints[block_idx] + 0.5 * mean_shift)) / pooled_scale,
+        ])
+        g_parts.extend([
+            np.zeros(l_base.size, dtype=np.int64),
+            np.ones(l_cand.size, dtype=np.int64),
+        ])
+        b_parts.append(np.full(l_base.size + l_cand.size, block_idx, dtype=np.int64))
+    return np.concatenate(g_parts), np.concatenate(b_parts), np.concatenate(z_parts)
+
+
+def _prepare_hierarchical_data(
+    geometries: Sequence[str],
+    paired_samples: Mapping[str, Mapping[str, Sequence[float]]],
+) -> _HierarchicalStandardization:
+    """Validate and standardize multi-geometry log-latency observations.
+
+    Returns:
+        ``_HierarchicalStandardization`` ready for ``nutpie`` ``with_data``.
+    """
+    log_pairs: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
+    midpoints: list[float] = []
+    shifts: list[float] = []
+    within_scales: list[float] = []
+
+    for geometry in geometries:
+        pair = paired_samples[geometry]
+        l_base = np.log(
+            _validate_positive_latency_samples(
+                pair.get("baseline", ()),
+                f"{geometry}:baseline",
+            )
         )
-        raise ValueError(msg)
+        l_cand = np.log(
+            _validate_positive_latency_samples(
+                pair.get("candidate", ()),
+                f"{geometry}:candidate",
+            )
+        )
+        m_base, m_cand = float(np.median(l_base)), float(np.median(l_cand))
+        log_pairs.append((l_base, l_cand))
+        midpoints.append(0.5 * (m_base + m_cand))
+        shifts.append(m_cand - m_base)
+        within_scales.append(
+            0.5 * (_robust_log_scale(l_base) + _robust_log_scale(l_cand))
+        )
 
-    delta, loc1, loc2, scale1, scale2 = _sample_relative_deltas(y1, y2)
-    p_better, p_same, p_worse = _compute_rope_probabilities(delta, rope_fraction)
-    pooled_scale = math.sqrt((scale1**2 + scale2**2) / 2.0)
-
-    return BestResult(
-        p_better=p_better,
-        p_same=p_same,
-        p_worse=p_worse,
-        effect_size=(loc2 - loc1) / pooled_scale if pooled_scale > 0.0 else 0.0,
-        hdi_95=compute_arviz_diagnostics(delta, cred_mass=_DEFAULT_CRED_MASS).hdi_95,
-        baseline_mean=loc1,
-        candidate_mean=loc2,
-        relative_diff_percent=float(np.mean(delta) * _PCT_SCALE),
-        verdict=_determine_verdict(p_better, p_same, p_worse),
+    mean_shift = float(np.mean(np.asarray(shifts, dtype=np.float64)))
+    pooled_scale = max(
+        float(np.median(np.asarray(within_scales, dtype=np.float64))),
+        _MIN_LOG_SCALE_FLOOR,
+    )
+    g_idx, b_idx, z_obs = _encode_hierarchical_blocks(
+        log_pairs,
+        midpoints,
+        mean_shift,
+        pooled_scale,
+    )
+    return _HierarchicalStandardization(
+        g_idx=g_idx,
+        b_idx=b_idx,
+        z_obs=z_obs,
+        block_midpoints=tuple(midpoints),
+        mean_shift=mean_shift,
+        pooled_scale=pooled_scale,
     )
 
 
-# Backwards-compatible alias for survey report references
-compute_best_comparison = analyze_benchmark
+def sample_hierarchical_group_chains(
+    paired_samples: Mapping[str, Mapping[str, Sequence[float]]],
+    *,
+    mcmc_config: McmcSamplingConfig | None = None,
+) -> dict[str, PosteriorGroupChains]:
+    """Sample multi-geometry hierarchical Log-Student-t posteriors via ``nutpie``.
+
+    Returns:
+        Mapping from geometry/block name to ``PosteriorGroupChains``.
+    """
+    if not paired_samples:
+        return {}
+    geometries = list(paired_samples.keys())
+    if len(geometries) == 1:
+        only_geo = geometries[0]
+        pair = paired_samples[only_geo]
+        return {
+            only_geo: sample_two_group_log_student_t(
+                pair.get("baseline", ()),
+                pair.get("candidate", ()),
+                mcmc_config=mcmc_config,
+            )
+        }
+
+    cfg = (
+        mcmc_config
+        if mcmc_config is not None
+        else McmcSamplingConfig(target_accept=_HIER_TARGET_ACCEPT)
+    )
+    cfg.validate()
+
+    std_data = _prepare_hierarchical_data(geometries, paired_samples)
+    compiled = cast(
+        "Any", _compile_hierarchical_log_student_t(len(geometries))
+    ).with_data(
+        g_idx=std_data.g_idx,
+        b_idx=std_data.b_idx,
+        z_obs=std_data.z_obs,
+    )
+    trace = cast("Any", _run_nutpie_sampler(compiled, cfg))
+    theta = np.asarray(trace["posterior"]["theta_gb"].to_numpy(), dtype=np.float64)
+    sigma = np.asarray(trace["posterior"]["sigma_gb"].to_numpy(), dtype=np.float64)
+    divergences = int(
+        np.sum(
+            np.asarray(trace["sample_stats"]["diverging"].to_numpy(), dtype=np.bool_)
+        )
+    )
+    return {
+        geometry: PosteriorGroupChains(
+            mu_log_base=(std_data.block_midpoints[idx] - 0.5 * std_data.mean_shift)
+            + std_data.pooled_scale * theta[..., 0, idx],
+            mu_log_cand=(std_data.block_midpoints[idx] + 0.5 * std_data.mean_shift)
+            + std_data.pooled_scale * theta[..., 1, idx],
+            sigma_log_base=std_data.pooled_scale * sigma[..., 0, idx],
+            sigma_log_cand=std_data.pooled_scale * sigma[..., 1, idx],
+            divergences=divergences,
+        )
+        for idx, geometry in enumerate(geometries)
+    }
+
+
+def analyze_hierarchical_benchmarks(
+    paired_samples: Mapping[str, Mapping[str, Sequence[float]]],
+    rope_fraction: float = 0.02,
+    *,
+    mcmc_config: McmcSamplingConfig | None = None,
+) -> dict[str, BestResult]:
+    """Analyze one or more paired benchmark geometries via hierarchical Log-Student-t MCMC.
+
+    Returns:
+        Mapping from geometry/block name to convergence-gated ``BestResult``.
+
+    Raises:
+        ValueError: If ``rope_fraction < 0.0`` or any paired series has ``< 2`` samples.
+    """
+    if rope_fraction < 0.0:
+        msg = f"rope_fraction must be non-negative (got {rope_fraction})"
+        raise ValueError(msg)
+    chain_map = sample_hierarchical_group_chains(
+        paired_samples, mcmc_config=mcmc_config
+    )
+    return {
+        geometry: summarize_posterior_chains(chains, rope_fraction)
+        for geometry, chains in chain_map.items()
+    }
 
 
 def parse_google_benchmark_json(json_path: Path) -> dict[str, list[float]]:
     """Parses Google Benchmark JSON v2 output into series of repetition times.
-
-    Filters out aggregate summary rows (mean, median, stddev) to retain only raw runs.
-
-    Args:
-        json_path: Path to ``benchmark_raw.json``.
 
     Returns:
         Mapping of benchmark registration name to list of execution CPU times (ns).
@@ -559,8 +925,7 @@ def parse_google_benchmark_json(json_path: Path) -> dict[str, list[float]]:
         msg = f'Missing "benchmarks" array in {json_path}'
         raise ValueError(msg)
 
-    data = cast("dict[str, Any]", raw_obj)
-    raw_benchmarks: object = data.get("benchmarks")
+    raw_benchmarks: object = cast("dict[str, Any]", raw_obj).get("benchmarks")
     if not isinstance(raw_benchmarks, list):
         msg = f'Missing "benchmarks" array in {json_path}'
         raise ValueError(msg)
@@ -572,14 +937,13 @@ def parse_google_benchmark_json(json_path: Path) -> dict[str, list[float]]:
         entry = cast("dict[str, Any]", raw_entry)
         if entry.get("run_type", "iteration") == "aggregate":
             continue
-
         name = str(entry.get("name", ""))
         clean_name = (
             name.split("/repeats:", maxsplit=1)[0] if "/repeats:" in name else name
         )
-        time_ns = float(entry.get("cpu_time", entry.get("real_time", 0.0)))
-        series.setdefault(clean_name, []).append(time_ns)
-
+        series.setdefault(clean_name, []).append(
+            float(entry.get("cpu_time", entry.get("real_time", 0.0)))
+        )
     return series
 
 
@@ -587,9 +951,6 @@ def summarize_samples_dataframe(
     raw_series: Mapping[str, Sequence[float]],
 ) -> pl.DataFrame:
     """Aggregate raw benchmark sample series into a typed Polars summary DataFrame.
-
-    Args:
-        raw_series: Mapping from benchmark registration name to sample latencies (ns).
 
     Returns:
         Sorted ``polars.DataFrame`` with per-benchmark count, mean, median, std, min,
@@ -613,12 +974,9 @@ def summarize_samples_dataframe(
     if not rows:
         return pl.DataFrame(schema=empty_schema)
 
-    raw_df = pl.DataFrame(
-        rows,
-        schema={"benchmark": pl.String(), "time_ns": pl.Float64()},
-    )
     return (
-        raw_df
+        pl
+        .DataFrame(rows, schema={"benchmark": pl.String(), "time_ns": pl.Float64()})
         .group_by("benchmark")
         .agg(
             pl.len().cast(pl.UInt32()).alias("n_samples"),
@@ -638,11 +996,8 @@ def summarize_samples_dataframe(
 def results_to_dataframe(benchmark_results: Mapping[str, BestResult]) -> pl.DataFrame:
     """Convert a mapping of ``BestResult`` outcomes into a Polars DataFrame.
 
-    Args:
-        benchmark_results: Mapping from benchmark geometry name to ``BestResult``.
-
     Returns:
-        Sorted ``polars.DataFrame`` containing all Bayesian comparison columns.
+        Sorted ``polars.DataFrame`` containing Bayesian ROPE and MCMC diagnostic columns.
     """
     schema: dict[str, pl.DataType] = {
         "geometry": pl.String(),
@@ -654,7 +1009,14 @@ def results_to_dataframe(benchmark_results: Mapping[str, BestResult]) -> pl.Data
         "p_better": pl.Float64(),
         "p_same": pl.Float64(),
         "p_worse": pl.Float64(),
+        "p_inconclusive": pl.Float64(),
         "effect_size": pl.Float64(),
+        "rhat": pl.Float64(),
+        "ess_bulk": pl.Float64(),
+        "ess_tail": pl.Float64(),
+        "divergences": pl.Int64(),
+        "converged": pl.Boolean(),
+        "decision_valid": pl.Boolean(),
         "verdict": pl.String(),
     }
     if not benchmark_results:
@@ -671,7 +1033,14 @@ def results_to_dataframe(benchmark_results: Mapping[str, BestResult]) -> pl.Data
             "p_better": res.p_better,
             "p_same": res.p_same,
             "p_worse": res.p_worse,
+            "p_inconclusive": res.p_inconclusive,
             "effect_size": res.effect_size,
+            "rhat": res.rhat,
+            "ess_bulk": res.ess_bulk,
+            "ess_tail": res.ess_tail,
+            "divergences": res.divergences,
+            "converged": res.converged,
+            "decision_valid": res.decision_valid,
             "verdict": res.verdict,
         }
         for name, res in benchmark_results.items()
@@ -682,9 +1051,6 @@ def results_to_dataframe(benchmark_results: Mapping[str, BestResult]) -> pl.Data
 def _extract_report_metadata(meta: Mapping[str, Any]) -> tuple[float, int]:
     """Resolves ``rope_percent`` and ``repetitions`` from top-level or nested config.
 
-    Args:
-        meta: Telemetry metadata dictionary.
-
     Returns:
         Tuple of ``(rope_percent, repetitions)``.
     """
@@ -692,7 +1058,6 @@ def _extract_report_metadata(meta: Mapping[str, Any]) -> tuple[float, int]:
     cfg: dict[str, Any] = (
         cast("dict[str, Any]", raw_cfg) if isinstance(raw_cfg, dict) else {}
     )
-
     rope_pct = meta.get("rope_percent") or cfg.get("rope_percent")
     if rope_pct is None:
         raw_frac = meta.get("rope_fraction")
@@ -701,21 +1066,12 @@ def _extract_report_metadata(meta: Mapping[str, Any]) -> tuple[float, int]:
         rope_pct = (
             float(raw_frac) * _PCT_SCALE if raw_frac is not None else _DEFAULT_ROPE_PCT
         )
-
-    reps = meta.get("repetitions")
-    if reps is None:
-        reps = cfg.get("repetitions")
-    if reps is None:
-        reps = _DEFAULT_REPS
-
+    reps = meta.get("repetitions") or cfg.get("repetitions") or _DEFAULT_REPS
     return float(rope_pct), int(reps)
 
 
 def _format_host_label(meta: Mapping[str, Any]) -> str:
     """Format human-readable host label from telemetry metadata.
-
-    Args:
-        meta: Telemetry metadata dictionary.
 
     Returns:
         Formatted host description string.
@@ -740,25 +1096,28 @@ def _resolve_overall_verdict(
 ) -> tuple[str, str]:
     """Resolve overall status headline and recommendation for Markdown summary.
 
-    Args:
-        benchmark_results: Mapping from benchmark geometry name to ``BestResult``.
-
     Returns:
         Tuple of ``(overall_status, recommendation)``.
     """
-    has_promotion = any(
-        res.verdict == "PROCEED_PROMOTE" for res in benchmark_results.values()
-    )
-    has_regression = any(
+    if any(
+        (not res.decision_valid)
+        or (not res.converged)
+        or res.verdict == "NON_CONVERGED_INVALID"
+        for res in benchmark_results.values()
+    ):
+        return (
+            "🚫 **INVALID: MCMC Convergence Diagnostics Breached Gate**",
+            "**HOLD**: R-hat <= 1.01, ESS >= 400, and 0 divergences are required.",
+        )
+    if any(
         res.verdict in {"REVERT_REGRESSION", "POSSIBLE_REGRESSION"}
         for res in benchmark_results.values()
-    )
-    if has_regression:
+    ):
         return (
             "⚠️ **REGRESSION DETECTED: Candidate Slower than Baseline**",
             "**REVERT**: Discard changes; performance regressed.",
         )
-    if has_promotion:
+    if any(res.verdict == "PROCEED_PROMOTE" for res in benchmark_results.values()):
         return (
             "🚀 **PROCEED: Candidate is Statistically Superior**",
             "**PROMOTE**: Candidate improved performance without regressions.",
@@ -772,9 +1131,6 @@ def _resolve_overall_verdict(
 def _format_latency_ns(latency_ns: float) -> str:
     """Format latency in nanoseconds or microseconds for Markdown tables.
 
-    Args:
-        latency_ns: Latency value in nanoseconds.
-
     Returns:
         Formatted string with ``ns`` or ``us`` unit.
     """
@@ -785,9 +1141,6 @@ def _format_latency_ns(latency_ns: float) -> str:
 
 def _format_markdown_table_row(row: Mapping[str, Any]) -> str:
     """Format a single Polars summary row as a Markdown table line.
-
-    Args:
-        row: Named row mapping produced by ``results_to_dataframe``.
 
     Returns:
         Formatted Markdown table row string.
@@ -803,6 +1156,9 @@ def _format_markdown_table_row(row: Mapping[str, Any]) -> str:
         f"| **{float(row['p_better']):.4f}** "
         f"| {float(row['p_same']):.4f} "
         f"| {float(row['p_worse']):.4f} "
+        f"| {float(row['rhat']):.4f} "
+        f"| {float(row['ess_bulk']):.0f} / {float(row['ess_tail']):.0f} "
+        f"| {int(row['divergences'])} "
         f"| {verdict_icon} |"
     )
 
@@ -813,11 +1169,6 @@ def generate_markdown_report(
     output_path: Path,
 ) -> str:
     """Generates GitHub-flavored Markdown report in ``data/latest/<experiment>/report.md``.
-
-    Args:
-        benchmark_results: Mapping from benchmark geometry name to ``BestResult``.
-        meta: Metadata dictionary including host, commit, ROPE, and repetitions.
-        output_path: Path where ``report.md`` will be saved.
 
     Returns:
         Generated Markdown string.
@@ -840,9 +1191,9 @@ def generate_markdown_report(
         "",
         (
             "| Geometry | Baseline Mean | Candidate Mean | Rel Diff | 95% HDI | "
-            "P(Better) | P(Same) | P(Worse) | Verdict |"
+            "P(Better) | P(Same) | P(Worse) | R-hat | ESS (Bulk/Tail) | Div | Verdict |"
         ),
-        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
         *(
             _format_markdown_table_row(row)
             for row in results_to_dataframe(benchmark_results).iter_rows(named=True)
@@ -850,10 +1201,7 @@ def generate_markdown_report(
         "",
         "### Decision Summary",
         f"- **Recommendation:** {recommendation}",
-        (
-            f"- **Evaluated Geometries:** {len(benchmark_results)} "
-            "registered benchmark pairs."
-        ),
+        f"- **Evaluated Geometries:** {len(benchmark_results)} registered benchmark pairs.",
         "",
     ]
 
@@ -864,56 +1212,36 @@ def generate_markdown_report(
 
 
 def _populate_plotly_figure(
-    fig: _PlotlyFigure,
-    go: _PlotlyGoModule,
+    fig_obj: object,
+    go_obj: object,
     benchmark_results: Mapping[str, BestResult],
     raw_series: Mapping[str, Mapping[str, list[float]]],
 ) -> None:
-    """Populate all four Plotly report subplots with BEST and trace series.
-
-    Args:
-        fig: Target Plotly figure.
-        go: Typed Plotly ``graph_objects`` module proxy.
-        benchmark_results: Mapping from geometry name to ``BestResult``.
-        raw_series: Raw latency sample traces keyed by geometry and variant.
-    """
+    """Populate all four Plotly report subplots with BEST and trace series."""
+    fig = cast("Any", fig_obj)
+    go = cast("Any", go_obj)
     geometries = list(benchmark_results.keys())
     names = [g.replace("BM_FlipBitmap_", "") for g in geometries]
 
-    fig.add_trace(
-        go.Bar(
-            name="Baseline",
-            x=names,
-            y=[benchmark_results[g].baseline_mean for g in geometries],
-            marker_color=_PLOTLY_COLORS["baseline"],
+    for label, key, vals in (
+        (
+            "Baseline",
+            "baseline",
+            [benchmark_results[g].baseline_mean for g in geometries],
         ),
-        row=1,
-        col=1,
-    )
-    fig.add_trace(
-        go.Bar(
-            name="Candidate",
-            x=names,
-            y=[benchmark_results[g].candidate_mean for g in geometries],
-            marker_color=_PLOTLY_COLORS["candidate"],
+        (
+            "Candidate",
+            "candidate",
+            [benchmark_results[g].candidate_mean for g in geometries],
         ),
-        row=1,
-        col=1,
-    )
+    ):
+        fig.add_trace(
+            go.Bar(name=label, x=names, y=vals, marker_color=_PLOTLY_COLORS[key]),
+            row=1,
+            col=1,
+        )
 
     diffs = [benchmark_results[g].relative_diff_percent for g in geometries]
-    err_low = [
-        diffs[idx] - benchmark_results[geo].hdi_95[0]
-        for idx, geo in enumerate(geometries)
-    ]
-    err_high = [
-        benchmark_results[geo].hdi_95[1] - diffs[idx]
-        for idx, geo in enumerate(geometries)
-    ]
-    diff_colors = [
-        _PLOTLY_COLORS["regression"] if diff > 0.0 else _PLOTLY_COLORS["candidate"]
-        for diff in diffs
-    ]
     fig.add_trace(
         go.Bar(
             name="Rel Diff (%)",
@@ -922,74 +1250,54 @@ def _populate_plotly_figure(
             error_y={
                 "type": "data",
                 "symmetric": False,
-                "array": err_high,
-                "arrayminus": err_low,
+                "array": [
+                    benchmark_results[geo].hdi_95[1] - diffs[idx]
+                    for idx, geo in enumerate(geometries)
+                ],
+                "arrayminus": [
+                    diffs[idx] - benchmark_results[geo].hdi_95[0]
+                    for idx, geo in enumerate(geometries)
+                ],
             },
-            marker_color=diff_colors,
+            marker_color=[
+                _PLOTLY_COLORS["regression"] if d > 0.0 else _PLOTLY_COLORS["candidate"]
+                for d in diffs
+            ],
         ),
         row=1,
         col=2,
     )
 
-    fig.add_trace(
-        go.Bar(
-            name="P(Better)",
-            x=names,
-            y=[benchmark_results[g].p_better for g in geometries],
-            marker_color=_PLOTLY_COLORS["candidate"],
-        ),
-        row=2,
-        col=1,
-    )
-    fig.add_trace(
-        go.Bar(
-            name="P(Same)",
-            x=names,
-            y=[benchmark_results[g].p_same for g in geometries],
-            marker_color=_PLOTLY_COLORS["neutral"],
-        ),
-        row=2,
-        col=1,
-    )
-    fig.add_trace(
-        go.Bar(
-            name="P(Worse)",
-            x=names,
-            y=[benchmark_results[g].p_worse for g in geometries],
-            marker_color=_PLOTLY_COLORS["regression"],
-        ),
-        row=2,
-        col=1,
-    )
+    for label, color_key, vals in (
+        ("P(Better)", "candidate", [benchmark_results[g].p_better for g in geometries]),
+        ("P(Same)", "neutral", [benchmark_results[g].p_same for g in geometries]),
+        ("P(Worse)", "regression", [benchmark_results[g].p_worse for g in geometries]),
+    ):
+        fig.add_trace(
+            go.Bar(name=label, x=names, y=vals, marker_color=_PLOTLY_COLORS[color_key]),
+            row=2,
+            col=1,
+        )
 
     target_geo = next((g for g in geometries if "1366x768" in g), geometries[0])
     target_data = raw_series.get(target_geo, {})
-    base_trace = target_data.get("baseline", [])
-    cand_trace = target_data.get("candidate", [])
-    if base_trace:
-        fig.add_trace(
-            go.Scatter(
-                name="Baseline Trace",
-                x=list(range(1, len(base_trace) + 1)),
-                y=base_trace,
-                mode="lines+markers",
-                line={"color": _PLOTLY_COLORS["baseline"]},
-            ),
-            row=2,
-            col=2,
-        )
-    if cand_trace:
-        fig.add_trace(
-            go.Scatter(
-                name="Candidate Trace",
-                x=list(range(1, len(cand_trace) + 1)),
-                y=cand_trace,
-                mode="lines+markers",
-                line={"color": _PLOTLY_COLORS["candidate"]},
-            ),
-            row=2,
-            col=2,
-        )
+    for label, key in (
+        ("Baseline Trace", "baseline"),
+        ("Candidate Trace", "candidate"),
+    ):
+        trace_vals = target_data.get(key, [])
+        if trace_vals:
+            fig.add_trace(
+                go.Scatter(
+                    name=label,
+                    x=list(range(1, len(trace_vals) + 1)),
+                    y=trace_vals,
+                    mode="lines+markers",
+                    line={"color": _PLOTLY_COLORS[key]},
+                ),
+                row=2,
+                col=2,
+            )
 
 
 def generate_plotly_html_report(
@@ -1001,18 +1309,11 @@ def generate_plotly_html_report(
 ) -> None:
     """Generates standalone interactive Plotly HTML report with explicit theme template.
 
-    Args:
-        benchmark_results: Mapping from benchmark geometry name to ``BestResult``.
-        raw_series: Mapping from geometry name to ``{'baseline': [...], 'candidate': [...]}``.
-        output_path: Path where ``report.html`` will be saved.
-        meta: Optional metadata dictionary with host, repetitions, and ROPE configuration.
-        template: Plotly figure theme template (``plotly_white`` or ``plotly_dark``).
-
     Raises:
         ValueError: If ``template`` is not one of ``plotly_white`` or ``plotly_dark``.
     """
     if template not in _VALID_PLOTLY_TEMPLATES:
-        msg = f"Unsupported Plotly template {template!r}; expected one of {sorted(_VALID_PLOTLY_TEMPLATES)}"
+        msg = f"Unsupported Plotly template {template!r}"
         raise ValueError(msg)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1022,20 +1323,18 @@ def generate_plotly_html_report(
         rope_str = f" (ROPE: ±{rope_pct:.1f}%, Reps: {reps})"
 
     if not benchmark_results:
-        empty_html = (
+        output_path.write_text(
             f"<html><body><h1>Benchmark Report{rope_str}</h1>"
-            "<p>No benchmarks analyzed.</p></body></html>"
+            "<p>No benchmarks analyzed.</p></body></html>",
+            encoding="utf-8",
         )
-        output_path.write_text(empty_html, encoding="utf-8")
         return
 
-    go = cast("_PlotlyGoModule", _go)
-    subplots = cast("_PlotlySubplotsModule", _subplots)
-    fig = subplots.make_subplots(
+    fig = cast("Any", _subplots).make_subplots(
         rows=2,
         cols=2,
         subplot_titles=(
-            "Mean Latency Comparison by Geometry (ns)",
+            "Geometric Latency Location by Geometry (ns)",
             "Relative Latency Difference (%) & 95% HDI",
             "Posterior Probabilities: P(Better), P(Same), P(Worse)",
             "Repetition Latency Trace (Canonical Geometry)",
@@ -1043,9 +1342,9 @@ def generate_plotly_html_report(
         vertical_spacing=0.15,
         horizontal_spacing=0.12,
     )
-    _populate_plotly_figure(fig, go, benchmark_results, raw_series)
+    _populate_plotly_figure(fig, cast("Any", _go), benchmark_results, raw_series)
     fig.update_layout(
-        title_text=f"Bayesian BEST Performance Analysis Report{rope_str}",
+        title_text=f"Bayesian Hierarchical Log-Student-t MCMC Report{rope_str}",
         barmode="group",
         height=900,
         showlegend=True,
@@ -1073,23 +1372,25 @@ def _read_git_head_sha() -> str:
     return "unknown"
 
 
+def _benchmark_blocks_promotion(item_dict: Mapping[str, Any]) -> bool:
+    """Return True when a serialized geometry analysis blocks baseline promotion.
+
+    Returns:
+        True if regression or non-convergence blocks promotion.
+    """
+    if item_dict.get("verdict") in {"REVERT_REGRESSION", "NON_CONVERGED_INVALID"}:
+        return True
+    if item_dict.get("converged") is False or item_dict.get("decision_valid") is False:
+        return True
+    return float(item_dict.get("p_worse", 0.0)) > _POSSIBLE_REGRESSION_P_WORSE
+
+
 def promote_to_baseline(
     latest_dir: Path,
     baseline_dir: Path,
     force: bool = False,
 ) -> bool:
-    """Promotes latest experiment data to baseline if Bayesian criteria are satisfied.
-
-    Promotion requires:
-    1. ``latest_dir`` exists.
-    2. If ``baseline_dir`` already exists:
-       - No regressions across any geometry (``P(Worse) <= 0.05``).
-       - No ``REVERT_REGRESSION`` verdict, unless ``force=True``.
-
-    Args:
-        latest_dir: Path to ``data/latest/<experiment>``.
-        baseline_dir: Path to ``data/baseline/<experiment>``.
-        force: If True, bypass statistical checks.
+    """Promotes latest experiment data to baseline if Bayesian & MCMC gates pass.
 
     Returns:
         True if promoted successfully, False otherwise.
@@ -1117,13 +1418,8 @@ def promote_to_baseline(
                 else {}
             )
             for item in benchmarks.values():
-                if not isinstance(item, dict):
-                    continue
-                item_dict = cast("dict[str, Any]", item)
-                if (
-                    item_dict.get("verdict") == "REVERT_REGRESSION"
-                    or float(item_dict.get("p_worse", 0.0))
-                    > _POSSIBLE_REGRESSION_P_WORSE
+                if isinstance(item, dict) and _benchmark_blocks_promotion(
+                    cast("dict[str, Any]", item)
                 ):
                     logger.warning(
                         "baseline_promotion_rejected",
@@ -1136,32 +1432,26 @@ def promote_to_baseline(
     if baseline_dir.exists():
         shutil.rmtree(baseline_dir)
     shutil.copytree(latest_dir, baseline_dir)
-
-    meta_payload = {
-        "promoted_at": datetime.now(UTC).isoformat(),
-        "promoted_git_commit": _read_git_head_sha(),
-        "promoted_by": "bayesian_compare",
-        "criteria_met": True,
-    }
     (baseline_dir / "baseline_meta.json").write_text(
-        json.dumps(meta_payload, indent=2),
+        json.dumps(
+            {
+                "promoted_at": datetime.now(UTC).isoformat(),
+                "promoted_git_commit": _read_git_head_sha(),
+                "promoted_by": "bayesian_compare",
+                "criteria_met": True,
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
     logger.info(
-        "baseline_promoted",
-        latest_dir=str(latest_dir),
-        baseline_dir=str(baseline_dir),
+        "baseline_promoted", latest_dir=str(latest_dir), baseline_dir=str(baseline_dir)
     )
     return True
 
 
-def serialize_results(
-    results: dict[str, BestResult],
-) -> dict[str, Any]:
+def serialize_results(results: dict[str, BestResult]) -> dict[str, Any]:
     """Serializes ``BestResult`` mapping into a JSON-compatible dictionary.
-
-    Args:
-        results: Mapping from benchmark name to ``BestResult``.
 
     Returns:
         Dictionary mapping benchmark names to dictionary representations.
@@ -1173,40 +1463,38 @@ def _pair_raw_series(
     raw_series: Mapping[str, list[float]],
     rope_fraction: float,
 ) -> tuple[dict[str, dict[str, list[float]]], dict[str, BestResult]]:
-    """Pair ``_Baseline/`` and ``_Candidate/`` series and compute BEST results.
-
-    Args:
-        raw_series: Parsed Google Benchmark timing series.
-        rope_fraction: ROPE half-width fraction.
+    """Pair ``_Baseline/`` and ``_Candidate/`` series and run hierarchical MCMC.
 
     Returns:
         Tuple of ``(paired_samples, results)``.
+
+    Raises:
+        ValueError: If any benchmark series has fewer than 2 repetitions.
     """
     paired: dict[str, dict[str, list[float]]] = {}
     for name, samples in raw_series.items():
-        if "_Baseline/" in name:
-            geometry = name.split("_Baseline/", 1)[1]
-            paired.setdefault(geometry, {})["baseline"] = samples
-        elif "_Candidate/" in name:
-            geometry = name.split("_Candidate/", 1)[1]
-            paired.setdefault(geometry, {})["candidate"] = samples
+        for tag, role in (("_Baseline/", "baseline"), ("_Candidate/", "candidate")):
+            if tag in name:
+                if len(samples) < _MIN_SAMPLE_COUNT:
+                    msg = f"Benchmark series {name!r} requires >= {_MIN_SAMPLE_COUNT} repetitions"
+                    raise ValueError(msg)
+                paired.setdefault(name.split(tag, 1)[1], {})[role] = samples
 
-    results: dict[str, BestResult] = {}
-    for geometry, pair in paired.items():
-        base = pair.get("baseline", [])
-        cand = pair.get("candidate", [])
-        if len(base) >= _MIN_SAMPLE_COUNT and len(cand) >= _MIN_SAMPLE_COUNT:
-            results[geometry] = analyze_benchmark(
-                base,
-                cand,
-                rope_fraction=rope_fraction,
-            )
-    return paired, results
+    complete_pairs = {
+        geo: pair
+        for geo, pair in paired.items()
+        if "baseline" in pair and "candidate" in pair
+    }
+    if not complete_pairs:
+        return paired, {}
+    return paired, analyze_hierarchical_benchmarks(
+        complete_pairs, rope_fraction=rope_fraction
+    )
 
 
 app = App(
     name="bayesian-compare",
-    help="Analyze Google Benchmark JSON results with Bayesian BEST + ROPE.",
+    help="Analyze Google Benchmark JSON results with hierarchical nutpie MCMC + ROPE.",
     result_action="return_value",
 )
 
@@ -1220,10 +1508,7 @@ def _cli_analyze(
     ],
     output_dir: Annotated[
         Path | None,
-        Parameter(
-            name="--output-dir",
-            help="Directory for analysis.json, report.md, and report.html.",
-        ),
+        Parameter(name="--output-dir", help="Directory for reports."),
     ] = None,
     rope: Annotated[
         float,
@@ -1238,14 +1523,7 @@ def _cli_analyze(
         Parameter(name="--experiment", help="Experiment title for report header."),
     ] = "benchmark",
 ) -> int:
-    """Run Bayesian BEST comparison on a Google Benchmark JSON file.
-
-    Args:
-        input_json: Path to ``benchmark_raw.json``.
-        output_dir: Output directory (defaults to ``input_json.parent``).
-        rope: ROPE half-width fraction.
-        template: Plotly HTML report template name.
-        experiment: Experiment name shown in Markdown report.
+    """Run hierarchical Log-Student-t MCMC comparison on Google Benchmark JSON.
 
     Returns:
         Exit code 0 on success or 1 if no paired benchmark series were found.
@@ -1282,7 +1560,6 @@ def _cli_analyze(
         "bayesian_analysis_complete",
         geometries=len(results),
         output_dir=str(target_dir),
-        template=template,
     )
     sys.stdout.write(md_text)
     return 0
@@ -1291,16 +1568,12 @@ def _cli_analyze(
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint for ``bayesian_compare``.
 
-    Args:
-        argv: Optional CLI argument sequence overriding ``sys.argv[1:]``.
-
     Returns:
         Integer process exit code.
     """
     try:
         result = app(
-            list(argv) if argv is not None else None,
-            result_action="return_value",
+            list(argv) if argv is not None else None, result_action="return_value"
         )
     except SystemExit as exc:
         code = exc.code

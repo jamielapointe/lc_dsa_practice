@@ -41,7 +41,8 @@ static constexpr int kMlockRetries = 3;
 static constexpr int64_t kMlockFirstDelayNs = 1'000'000LL;
 static constexpr size_t kFallbackPageSize = 4096U;
 
-[[nodiscard]] static size_t get_page_size() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static size_t get_page_size(void) {
   // NOLINTNEXTLINE(google-runtime-int): sysconf's POSIX return type is long.
   const long sz = sysconf(_SC_PAGESIZE);
   return sz > 0 ? (size_t)sz : kFallbackPageSize;
@@ -284,11 +285,13 @@ void shm_pubsub_posix_unmap(struct shm_channel* channel) {
   return true;
 }
 
-[[nodiscard]] int64_t shm_pubsub_posix_current_pid() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] int64_t shm_pubsub_posix_current_pid(void) {
   return (int64_t)getpid();
 }
 
-void shm_pubsub_posix_yield() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+void shm_pubsub_posix_yield(void) {
   (void)sched_yield();
 }
 
@@ -303,7 +306,8 @@ void shm_pubsub_posix_sleep_ns(int64_t sleep_ns) {
   (void)nanosleep(&req, nullptr);
 }
 
-[[nodiscard]] int64_t shm_pubsub_posix_monotonic_now_ns() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] int64_t shm_pubsub_posix_monotonic_now_ns(void) {
   struct timespec ts = {};
   if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
     return 0;

@@ -68,12 +68,14 @@ static_assert(sizeof(enum systems_arch_family) == 1U,
 // NOLINTEND(cppcoreguidelines-macro-usage,modernize-macro-to-enum)
 
 /// @brief Detects the current host operating-system family.
-[[nodiscard]] static inline systems_os_family systems_get_os_family() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static inline systems_os_family systems_get_os_family(void) {
   return SYSTEMS_OS_CURRENT;
 }
 
 /// @brief Detects the current host CPU architecture family.
-[[nodiscard]] static inline systems_arch_family systems_get_arch_family() {
+// NOLINTNEXTLINE(modernize-redundant-void-arg): strict C prototype.
+[[nodiscard]] static inline systems_arch_family systems_get_arch_family(void) {
   return SYSTEMS_ARCH_CURRENT;
 }
 
@@ -131,6 +133,11 @@ static_assert(sizeof(enum systems_arch_family) == 1U,
   (SYSTEMS_IS_LINUX || SYSTEMS_IS_QNX || SYSTEMS_IS_MACOS)
 #define SYSTEMS_HAS_PROCESS_SHARED_CONDVAR \
   (SYSTEMS_IS_LINUX || SYSTEMS_IS_QNX || SYSTEMS_IS_MACOS)
+#if !defined(__APPLE__)
+#define SYSTEMS_HAS_CONDATTR_SETCLOCK 1
+#else
+#define SYSTEMS_HAS_CONDATTR_SETCLOCK 0
+#endif
 #define SYSTEMS_HAS_ROBUST_MUTEX (SYSTEMS_IS_LINUX || SYSTEMS_IS_QNX)
 #define SYSTEMS_HAS_MAP_POPULATE SYSTEMS_IS_LINUX
 #define SYSTEMS_HAS_PHYSICAL_SHM_CTL SYSTEMS_IS_QNX
@@ -169,6 +176,8 @@ static constexpr bool systems_has_process_shared_mutex =
     (SYSTEMS_HAS_PROCESS_SHARED_MUTEX != 0);
 static constexpr bool systems_has_process_shared_condvar =
     (SYSTEMS_HAS_PROCESS_SHARED_CONDVAR != 0);
+static constexpr bool systems_has_condattr_setclock =
+    (SYSTEMS_HAS_CONDATTR_SETCLOCK != 0);
 static constexpr bool systems_has_robust_mutex =
     (SYSTEMS_HAS_ROBUST_MUTEX != 0);
 static constexpr bool systems_has_map_populate =

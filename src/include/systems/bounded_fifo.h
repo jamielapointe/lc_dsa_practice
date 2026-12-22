@@ -89,12 +89,16 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo);
     struct bounded_fifo* fifo, const void* elem);
 
 /// @brief Copies an element into the queue, blocking up to timeout_ns if full.
+/// @details Waits against CLOCK_MONOTONIC so NTP/PTP wall-clock steps cannot
+/// hang or prematurely expire the wait.
 /// @param fifo Pointer to the initialized FIFO.
 /// @param elem Pointer to the element to copy into the queue.
-/// @param timeout_ns Maximum duration to wait in nanoseconds.
+/// @param timeout_ns Maximum duration to wait in nanoseconds (<= 0 fails
+/// immediately with BOUNDED_FIFO_ERR_TIMED_OUT if full).
 /// @return BOUNDED_FIFO_OK on success, BOUNDED_FIFO_ERR_TIMED_OUT if timeout
-/// expired,
-///         BOUNDED_FIFO_ERR_CLOSED if closed.
+/// expired, BOUNDED_FIFO_ERR_CLOSED if closed, BOUNDED_FIFO_ERR_INVALID_ARG if
+/// timeout_ns overflows the monotonic deadline, BOUNDED_FIFO_ERR_NULL_PTR if
+/// fifo or elem is null.
 [[nodiscard]] enum bounded_fifo_status bounded_fifo_push_for(
     struct bounded_fifo* fifo, const void* elem, int64_t timeout_ns);
 
@@ -115,12 +119,16 @@ void bounded_fifo_destroy(struct bounded_fifo* fifo);
     struct bounded_fifo* fifo, void* out_elem);
 
 /// @brief Removes the oldest element, blocking up to timeout_ns if empty.
+/// @details Waits against CLOCK_MONOTONIC so NTP/PTP wall-clock steps cannot
+/// hang or prematurely expire the wait.
 /// @param fifo Pointer to the initialized FIFO.
 /// @param out_elem Destination buffer of at least elem_size bytes.
-/// @param timeout_ns Maximum duration to wait in nanoseconds.
+/// @param timeout_ns Maximum duration to wait in nanoseconds (<= 0 fails
+/// immediately with BOUNDED_FIFO_ERR_TIMED_OUT if empty).
 /// @return BOUNDED_FIFO_OK on success, BOUNDED_FIFO_ERR_TIMED_OUT if timeout
-/// expired,
-///         BOUNDED_FIFO_ERR_CLOSED if closed and drained.
+/// expired, BOUNDED_FIFO_ERR_CLOSED if closed and drained,
+/// BOUNDED_FIFO_ERR_INVALID_ARG if timeout_ns overflows the monotonic deadline,
+/// BOUNDED_FIFO_ERR_NULL_PTR if fifo or out_elem is null.
 [[nodiscard]] enum bounded_fifo_status bounded_fifo_pop_for(
     struct bounded_fifo* fifo, void* out_elem, int64_t timeout_ns);
 

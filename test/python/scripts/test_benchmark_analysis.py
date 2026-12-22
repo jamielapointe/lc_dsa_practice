@@ -14,11 +14,14 @@ from hypothesis import strategies as st
 
 from scripts.benchmarks.bayesian_compare import (
     BestResult,
+    McmcSamplingConfig,
     analyze_benchmark,
+    analyze_hierarchical_benchmarks,
     compute_arviz_diagnostics,
     compute_hdi,
     generate_markdown_report,
     generate_plotly_html_report,
+    is_mcmc_converged,
     parse_google_benchmark_json,
     promote_to_baseline,
     results_to_dataframe,
@@ -42,6 +45,7 @@ from scripts.benchmarks.run_benchmark import (
     filter_apple_silicon_gbench_output,
     find_or_build_binary,
     patch_google_benchmark_json_context,
+    run_benchmark_suite,
 )
 from scripts.benchmarks.run_benchmark import (
     app as runner_app,
@@ -52,7 +56,9 @@ from scripts.benchmarks.run_benchmark import (
 
 
 _PROB_SUM_TOL = 1e-9
-_SWAP_TOL = 0.03
+_SWAP_TOL = 0.05
+_MEAN_REL_SWAP_TOL = 0.03
+_EFFECT_REL_SWAP_TOL = 0.06
 _LATENCY_LIST = st.lists(
     st.floats(
         min_value=10.0,
@@ -221,6 +227,33 @@ class TestGoogleBenchmarkParser:
         with pytest.raises(ValueError, match=r"rope_fraction must be less than 1\.0"):
             extract_paired_series(raw_series, rope_fraction=1.5)
 
+    def test_n1_repetition_rejected_without_synthetic_duplication(
+        self, tmp_path: Path
+    ) -> None:
+        """Rejects N < 2 repetitions explicitly across runner and Bayesian CLI."""
+        raw_n1 = {
+            "BM_FlipBitmap_Baseline/1366x768": [100.0],
+            "BM_FlipBitmap_Candidate/1366x768": [80.0],
+        }
+        with pytest.raises(ValueError, match="requires >= 2 repetitions"):
+            extract_paired_series(raw_n1)
+
+        with pytest.raises(ValueError, match="repetitions must be >= 2"):
+            run_benchmark_suite(repetitions=1, tune_host=False)
+
+        n1_json = tmp_path / "n1_raw.json"
+        n1_json.write_text(
+            json.dumps({
+                "benchmarks": [
+                    {"name": "BM_FlipBitmap_Baseline/64x64", "cpu_time": 42.0},
+                    {"name": "BM_FlipBitmap_Candidate/64x64", "cpu_time": 35.0},
+                ]
+            }),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="requires >= 2 repetitions"):
+            bayesian_main(["--input", str(n1_json)])
+
 
 @pytest.mark.unit
 class TestBayesianBEST:
@@ -323,6 +356,76 @@ class TestBayesianBEST:
 
         with pytest.raises(ValueError, match="rope_fraction must be non-negative"):
             analyze_benchmark([10.0, 11.0], [10.0, 11.0], rope_fraction=-0.01)
+
+        with pytest.raises(ValueError, match="strictly positive"):
+            analyze_benchmark([0.0, 10.0], [10.0, 11.0])
+
+        with pytest.raises(ValueError, match="MCMC chains must be >= 4"):
+            analyze_benchmark(
+                [10.0, 11.0],
+                [10.0, 11.0],
+                mcmc_config=McmcSamplingConfig(chains=2),
+            )
+
+    def test_hierarchical_multiblock_nutpie_mcmc_and_convergence_gating(
+        self, tmp_path: Path
+    ) -> None:
+        """Verifies multi-geometry hierarchical MCMC and strict ESS/R-hat/divergence gates."""
+        rng = np.random.default_rng(77)
+        paired = {
+            geo: {
+                "baseline": rng.normal(b_loc, b_sd, size=15).tolist(),
+                "candidate": rng.normal(c_loc, c_sd, size=15).tolist(),
+            }
+            for geo, b_loc, b_sd, c_loc, c_sd in (
+                ("64x64", 48.0, 0.9, 34.5, 0.6),
+                ("1366x768", 1840.0, 30.0, 1295.0, 20.0),
+                ("4096x2160", 14200.0, 250.0, 9980.0, 160.0),
+            )
+        }
+        results = analyze_hierarchical_benchmarks(paired, rope_fraction=0.02)
+        assert set(results) == {"64x64", "1366x768", "4096x2160"}
+        for res in results.values():
+            assert res.converged
+            assert res.decision_valid
+            assert res.divergences == 0
+            assert res.rhat <= 1.01
+            assert res.ess_bulk >= 400.0
+            assert res.ess_tail >= 400.0
+            assert res.p_better > 0.95
+            assert res.verdict == "PROCEED_PROMOTE"
+
+        non_conv = analyze_benchmark(
+            paired["1366x768"]["baseline"],
+            paired["1366x768"]["candidate"],
+            mcmc_config=McmcSamplingConfig(draws=20, tune=20, chains=4),
+        )
+        assert not non_conv.converged
+        assert not non_conv.decision_valid
+        assert non_conv.verdict == "NON_CONVERGED_INVALID"
+        assert non_conv.p_inconclusive == pytest.approx(1.0)
+        for rh, eb, et, dv in (
+            (1.02, 800.0, 800.0, 0),
+            (1.001, 390.0, 800.0, 0),
+            (1.001, 800.0, 350.0, 0),
+            (1.001, 800.0, 800.0, 1),
+        ):
+            assert not is_mcmc_converged(
+                rhat=rh, ess_bulk=eb, ess_tail=et, divergences=dv
+            )
+
+        latest_dir, baseline_dir = tmp_path / "latest", tmp_path / "baseline"
+        latest_dir.mkdir()
+        baseline_dir.mkdir()
+        (latest_dir / "analysis.json").write_text(
+            json.dumps({
+                "benchmarks": {
+                    "1366x768": {"verdict": "NON_CONVERGED_INVALID", "converged": False}
+                }
+            }),
+            encoding="utf-8",
+        )
+        assert promote_to_baseline(latest_dir, baseline_dir, force=False) is False
 
 
 @pytest.mark.unit
@@ -799,12 +902,23 @@ class TestBayesianBestProperties:
         ba = analyze_benchmark(candidate, baseline, rope_fraction=0.0)
 
         assert math.isclose(
-            ab.baseline_mean, ba.candidate_mean, rel_tol=1e-9, abs_tol=1e-9
+            ab.baseline_mean,
+            ba.candidate_mean,
+            rel_tol=_MEAN_REL_SWAP_TOL,
+            abs_tol=1e-6,
         )
         assert math.isclose(
-            ab.candidate_mean, ba.baseline_mean, rel_tol=1e-9, abs_tol=1e-9
+            ab.candidate_mean,
+            ba.baseline_mean,
+            rel_tol=_MEAN_REL_SWAP_TOL,
+            abs_tol=1e-6,
         )
-        assert math.isclose(ab.effect_size, -ba.effect_size, rel_tol=1e-9, abs_tol=1e-9)
+        assert math.isclose(
+            ab.effect_size,
+            -ba.effect_size,
+            rel_tol=_EFFECT_REL_SWAP_TOL,
+            abs_tol=0.05,
+        )
         assert math.isclose(ab.p_better, ba.p_worse, abs_tol=_SWAP_TOL)
         assert math.isclose(ab.p_worse, ba.p_better, abs_tol=_SWAP_TOL)
 
