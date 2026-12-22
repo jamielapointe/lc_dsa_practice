@@ -1,0 +1,72 @@
+#pragma once
+
+#include <stdckdint.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+static constexpr size_t {{UPPER_PREFIX}}_DOF_COUNT = 6U;
+static constexpr uint64_t {{UPPER_PREFIX}}_MAX_CMD_AGE_NS = 5'000'000ULL;
+
+enum {{C_SYMBOL_PREFIX}}_state : uint32_t {
+  {{UPPER_PREFIX}}_STATE_INIT = 0U,
+  {{UPPER_PREFIX}}_STATE_ACTIVE = 1U,
+  {{UPPER_PREFIX}}_STATE_FAULT_LATCHED = 2U,
+};
+
+enum {{C_SYMBOL_PREFIX}}_status : int32_t {
+  {{UPPER_PREFIX}}_STATUS_OK = 0,
+  {{UPPER_PREFIX}}_STATUS_ERR_NOT_ACTIVE = 1,
+  {{UPPER_PREFIX}}_STATUS_ERR_STALE_CMD = 2,
+  {{UPPER_PREFIX}}_STATUS_ERR_INVALID_SCALAR = 3,
+  {{UPPER_PREFIX}}_STATUS_ERR_LIMIT_EXCEEDED = 4,
+  {{UPPER_PREFIX}}_STATUS_ERR_NULL_PTR = 5,
+  {{UPPER_PREFIX}}_STATUS_ERR_NOT_IMPLEMENTED = 255,
+};
+
+struct {{C_SYMBOL_PREFIX}}_command {
+  uint64_t timestamp_ns;
+  float desired_nm[{{UPPER_PREFIX}}_DOF_COUNT];
+};
+
+struct {{C_SYMBOL_PREFIX}}_envelope {
+  float max_abs_nm[{{UPPER_PREFIX}}_DOF_COUNT];
+  enum {{C_SYMBOL_PREFIX}}_state state;
+};
+
+static_assert(sizeof(enum {{C_SYMBOL_PREFIX}}_state) == 4U,
+              "ABI mismatch with SPARK Gate_State Size => 32");
+static_assert(sizeof(enum {{C_SYMBOL_PREFIX}}_status) == 4U,
+              "ABI mismatch with SPARK Gate_Status Size => 32");
+static_assert(sizeof(struct {{C_SYMBOL_PREFIX}}_command) == 32U,
+              "ABI size mismatch with SPARK Actuation_Command");
+static_assert(alignof(struct {{C_SYMBOL_PREFIX}}_command) == 8U,
+              "ABI alignment mismatch with SPARK Actuation_Command");
+static_assert(offsetof(struct {{C_SYMBOL_PREFIX}}_command, desired_nm) == 8U,
+              "Offset mismatch for desired_nm");
+static_assert(sizeof(struct {{C_SYMBOL_PREFIX}}_envelope) == 28U,
+              "ABI size mismatch with SPARK Safety_Envelope");
+static_assert(alignof(struct {{C_SYMBOL_PREFIX}}_envelope) == 4U,
+              "ABI alignment mismatch with SPARK Safety_Envelope");
+static_assert(offsetof(struct {{C_SYMBOL_PREFIX}}_envelope, state) == 24U,
+              "Offset mismatch for state");
+
+// Direct SPARK Ada 2022 Export (Convention => C)
+void {{C_SYMBOL_PREFIX}}_evaluate_command(
+    struct {{C_SYMBOL_PREFIX}}_envelope* env,
+    const struct {{C_SYMBOL_PREFIX}}_command* cmd, uint64_t now_ns,
+    float safe_out[{{UPPER_PREFIX}}_DOF_COUNT],
+    enum {{C_SYMBOL_PREFIX}}_status* status);
+
+// C23 boundary wrapper checking nullptr before crossing into SPARK
+[[nodiscard]] enum {{C_SYMBOL_PREFIX}}_status {{C_SYMBOL_PREFIX}}_c23_dispatch(
+    struct {{C_SYMBOL_PREFIX}}_envelope* env,
+    const struct {{C_SYMBOL_PREFIX}}_command* cmd, uint64_t now_ns,
+    float safe_out[{{UPPER_PREFIX}}_DOF_COUNT]);
+
+#ifdef __cplusplus
+}  // extern "C"
+#endif

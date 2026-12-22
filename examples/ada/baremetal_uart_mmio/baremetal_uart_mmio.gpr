@@ -1,0 +1,152 @@
+project Baremetal_Uart_Mmio is
+
+   Repo_Root  := Project'Project_Dir & "../../..";
+   Build_Root := external ("BAREMETAL_BUILD_DIR", Repo_Root & "/build/baremetal_uart_mmio");
+   Rts_Dir    := external ("BAREMETAL_RTS_DIR", Build_Root & "/rts");
+   Ada_Target := external ("BAREMETAL_ADA_TARGET", "");
+
+   case Ada_Target is
+      when "" =>
+         for Languages use ("Ada");
+      when others =>
+         for Target use Ada_Target;
+         for Runtime ("Ada") use Rts_Dir;
+         for Languages use ("Ada", "C", "Asm_Cpp");
+   end case;
+
+   for Source_Dirs use ("src", ".", Repo_Root & "/src/spark");
+
+   Ada_Only_Files :=
+     ("pl011_registers.ads",
+      "uart0_mmio.ads",
+      "uart0_mmio.adb",
+      "simplex_variant_hsm.ads",
+      "simplex_variant_hsm.adb",
+      "baremetal_uart_demo.adb");
+
+   case Ada_Target is
+      when "" =>
+         for Source_Files use Ada_Only_Files;
+         for Object_Dir use Build_Root & "/prove_obj";
+      when others =>
+         for Source_Files use
+           Ada_Only_Files &
+           ("boot.S",
+            "last_chance.c",
+            "qemu_exit.c",
+            "qemu_exit.h");
+         for Object_Dir use Build_Root & "/obj";
+   end case;
+
+   for Exec_Dir use Build_Root & "/bin";
+   for Create_Missing_Dirs use "True";
+   for Main use ("baremetal_uart_demo.adb");
+
+   Ada_Arch_Switches := ();
+   C_Arch_Switches   := ();
+   case Ada_Target is
+      when "" =>
+         Ada_Arch_Switches := ();
+         C_Arch_Switches   := ();
+      when others =>
+         Ada_Arch_Switches :=
+           ("-fno-unwind-tables",
+            "-nostdinc",
+            "-nostdlib",
+            "-march=armv8-a",
+            "-mcpu=cortex-a72",
+            "-mlittle-endian",
+            "-mstrict-align");
+         C_Arch_Switches :=
+           ("-march=armv8-a",
+            "-mcpu=cortex-a72",
+            "-mlittle-endian",
+            "-mstrict-align");
+   end case;
+
+   package Compiler is
+      for Local_Configuration_Pragmas use Project'Project_Dir & "gnat_baremetal.adc";
+      for Default_Switches ("Ada") use
+        ("-O2",
+         "-ffunction-sections",
+         "-fdata-sections",
+         "-gnat2022",
+         "-gnatW8",
+         "-gnatwa",
+         "-gnatwe",
+         "-gnatw.X",
+         "-gnatVa",
+         "-gnato11",
+         "-ffp-contract=off",
+         "-gnaty3aAbBcefhiIklnOprStux",
+         "-gnatyM100",
+         "-fcallgraph-info=su,da",
+         "-fstack-usage",
+         "-Wstack-usage=4096",
+         "-gnatR2jms") &
+        Ada_Arch_Switches;
+
+      case Ada_Target is
+         when "" =>
+            null;
+         when others =>
+            for Default_Switches ("C") use
+              ("-std=c23",
+               "-O2",
+               "-Wall",
+               "-Wextra",
+               "-Wpedantic",
+               "-ffunction-sections",
+               "-fdata-sections") &
+              C_Arch_Switches;
+
+            for Default_Switches ("Asm_Cpp") use
+              ("-march=armv8-a",
+               "-mcpu=cortex-a72");
+      end case;
+   end Compiler;
+
+   package Linker is
+      case Ada_Target is
+         when "" =>
+            null;
+         when others =>
+            for Default_Switches ("Ada") use
+              ("-nostartfiles",
+               "-nostdlib",
+               "-Wl,--gc-sections",
+               "-Wl,-T," & Project'Project_Dir & "virt.ld",
+               "-L" & Rts_Dir & "/lib/adalib",
+               "-lgnat",
+               "-lgcc",
+               "-lc");
+      end case;
+   end Linker;
+
+   package Builder is
+      for Executable ("baremetal_uart_demo.adb") use "baremetal_uart_mmio";
+      for Executable_Suffix use ".elf";
+   end Builder;
+
+   package Binder is
+      for Default_Switches ("Ada") use ("-l");
+   end Binder;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--mode=all",
+         "--level=4",
+         "--prover=cvc5,z3,altergo",
+         "--checks-as-errors=on",
+         "--proof-warnings=on",
+         "--warnings=error",
+         "--report=all",
+         "-j0");
+   end Prove;
+
+   package Format is
+      for Width ("Ada") use "100";
+      for Indentation ("Ada") use "3";
+   end Format;
+
+end Baremetal_Uart_Mmio;

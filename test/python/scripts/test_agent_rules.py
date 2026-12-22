@@ -48,6 +48,7 @@ EXPECTED_RULE_FILES = frozenset({
     "crubit-interop.md",
     "python.md",
     "rust.md",
+    "spark-katas.md",
     "systems-engineering.md",
 })
 EPHEMERAL_AGENTS_SUBDIRS = frozenset({
@@ -519,6 +520,15 @@ class TestRepositoryAgentRules:
         """Verify retired .agents/plugins/nebius plugin directory does not exist."""
         assert not (AGENTS_DIR / "plugins" / "nebius").exists(), (
             ".agents/plugins/nebius must not exist after Nebius pruning"
+        )
+
+    def test_no_duplicate_skills_json_or_workspace_spark_safety_rule(self) -> None:
+        """Verify F-9 remediations: no .agents/skills.json or duplicate spark-safety.md."""
+        assert not (AGENTS_DIR / "skills.json").exists(), (
+            ".agents/skills.json must not exist alongside plugin.json discovery"
+        )
+        assert not (RULES_DIR / "spark-safety.md").exists(), (
+            ".agents/rules/spark-safety.md must not duplicate global mimir-agent-kit"
         )
 
     def test_rules_directory_is_flat_one_level(self) -> None:

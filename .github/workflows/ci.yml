@@ -344,3 +344,69 @@ jobs:
 
       - name: Run Clippy on Crubit interop crates
         run: pixi run clippy-interop
+
+  spark-katas:
+    name: SPARK Katas (${{ matrix.os }})
+    needs: lint-and-hygiene
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache Alire crate downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/alire
+            alire/cache
+          key: alire-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('alire.toml', 'spark_katas.gpr', 'test/aunit/spark_katas_tests.gpr', 'examples/ada/baremetal_uart_mmio/build_baremetal.py') }}
+          restore-keys: |
+            alire-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Setup Alire (alr)
+        uses: alire-project/setup-alire@fc4c8ce471aa30b3af0d39ce15add1ee9eaf28f2 # v6.0.0
+        with:
+          version: "2.1.1"
+          toolchain: "gnat_native gprbuild"
+
+      - name: Select macOS 27+ compatible GNAT FSF 16.2+ pre-release toolchain
+        if: runner.os == 'macOS'
+        run: |
+          MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+          if [ "$MACOS_MAJOR" -ge 27 ]; then
+            alr --non-interactive toolchain --select "gnat_native>=16.2.0-pre0" "gprbuild>=26.0.1"
+          fi
+
+      - name: Setup Pixi
+        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        with:
+          pixi-version: v0.86.0
+          cache: true
+
+      - name: Install QEMU ARM64 system emulator (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure*
+          sudo apt-get update || true
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
+
+      - name: Run Gold SPARK formal proofs, gnatformat check & AUnit ASan/UBSan suite
+        run: |
+          pixi run prove-katas
+          pixi run ada-format-check
+          pixi run test-aunit
+
+      - name: Verify bare-metal ARM64 PL011 MMIO cross-build & spark-practice TDD suite
+        run: |
+          pixi run test-baremetal-mmio
+          pixi run pytest test/python/test_spark_practice.py -v

@@ -15,8 +15,9 @@
 [![prek][prek-badge]][prek]
 
 LeetCode data-structure and algorithm practice in **C++23**, **ISO C23**, **Python 3.15**, and **Rust 1.100+** (Edition 2024), plus a **systems /
-embedded-style C++23, ISO C23, and Rust** tree for low-level components and **Crubit interop**. Everything (CMake 4.5+, LLVM/Clang 23.1.5+,
-`CMakePresets.json` v11, dependencies, tasks, CI) is managed with [Pixi](https://pixi.sh) (`>= 0.84.2`) and conda-forge under the [`MIT` License](LICENSE).
+embedded-style C++23, ISO C23, and Rust** tree, a **14-module pure SPARK Ada 2022 Gold & bare-metal ARM64 PL011 MMIO** formal verification track, and **Crubit
+interop**. Everything (CMake 4.5+, LLVM/Clang 23.1.5+, `CMakePresets.json` v11, Alire / GNATprove, dependencies, tasks, CI) is managed with
+[Pixi](https://pixi.sh) (`>= 0.84.2`) and conda-forge under the [`MIT` License](LICENSE).
 
 ## Tracks
 
@@ -30,6 +31,7 @@ embedded-style C++23, ISO C23, and Rust** tree for low-level components and **Cr
 | Systems C++, C23 & Rust | `src/{cpp,c,rust}/systems`, `src/include/systems`, `examples/{cpp,c}/systems`, `benchmarks/{cpp,c}/systems` | `test/{cpp,c,rust}/systems` | `systems` (`systems::<name>`) / `systems_c` (`systems_c::<name>`) / `systems` |
 | Rust Systems Crash Course | `src/rust/crash_course` (isolated sub-workspaces) | per-exercise test suites | standalone crates |
 | Crubit C++23 <-> Rust 2024 Interop | `src/{include,cpp,rust}/interop/crubit`, `examples/interop/crubit`, `docs/interop/crubit.md`, `scripts/crubit/` | `test/{cpp,rust}/interop/crubit` | `interop::crubit` / `rs_*` / `cc_*` |
+| SPARK Ada 2022 Gold & Bare-Metal ARM64 MMIO | `src/spark`, `examples/ada/baremetal_uart_mmio`, `scripts/tools/spark_practice*.py` | `test/aunit`, `test/python/test_spark_practice.py` | Alire crate `spark_katas` (`alire.toml`) |
 
 The systems track holds low-level building blocks written in an embedded-friendly style across modern C++23, strict ISO C23, and idiomatic Rust 1.100+ (fixed
 capacity, no steady-state heap, no STL containers, explicit concurrency). It includes `BoundedFifo` / `bounded_fifo`, `ShmPubSub` (`ShmChannel` / `shm_channel`,
@@ -88,6 +90,14 @@ pixi run interop-release      # configure, build, and test interop suite with LT
 pixi run examples-interop     # build C++23 and Rust 2024 interop showcase demos
 pixi run clippy-interop       # cargo clippy (-D warnings) across interop Rust crates
 
+# SPARK Ada 2022 Gold Katas & Bare-Metal ARM64 PL011 MMIO (Alire `alr`)
+pixi run prove-katas          # gnatprove --mode=all --level=4 (cvc5,z3,altergo, 100% Gold VCs, -ffp-contract=off)
+pixi run test-aunit           # 60-test AUnit + GNAT.Debug_Pools RAII suite compiled with GCC ASan + UBSan
+pixi run ada-format           # gnatformat across spark_katas.gpr, spark_katas_tests.gpr, and baremetal_uart_mmio.gpr
+pixi run ada-format-check     # gnatformat --no-subprojects --check across all 3 Ada/SPARK GPR projects
+pixi run test-baremetal-mmio  # Gold proof + out-of-tree ARM64 ZFP RTS synthesis + ELF64 EM_AARCH64 + QEMU Cortex-A72 boot
+pixi run spark-practice       # 14-module TDD Red/Green SPARK Ada 2022 & C23/C++23 FFI practice CLI (list/next/scaffold/verify)
+
 # Quality
 pixi run lint                 # ruff check (23 rule families, preview rules)
 pixi run lint-fix             # ruff check --fix
@@ -112,6 +122,7 @@ pixi run pre-commit           # prek over the whole tree
 ├── AGENTS.md                      # Agent guide (read this first when automating)
 ├── LICENSE                        # Root MIT License
 ├── CMakeLists.txt, CMakePresets.json, cmake/ # CMake 4.5+ (CPS PACKAGE_INFO + SPDX 3.0.1 SBOM), Schema v11 presets, toolchains/
+├── alire.toml, gnat.adc, spark_katas.gpr # Alire SPARK Ada 2022 Gold kata crate (`gnatprove`, `gnatformat`, `aunit`, `sparklib`)
 ├── pixi.toml, pyproject.toml, pixi.lock # Standalone Pixi workspace + PEP 621/735 pyproject + single lockfile
 ├── notebooks/
 │   └── benchmark_telemetry_explorer.py # Reactive Marimo (0.26+) Bayesian BEST telemetry explorer
@@ -120,13 +131,16 @@ pixi run pre-commit           # prek over the whole tree
 │   ├── cpp/{common,leet_code,systems,interop/crubit}/     # C++23 sources and per-track CMakeLists.txt
 │   ├── c/{leet_code,systems}/                      # ISO C23 sources and per-track CMakeLists.txt
 │   ├── rust/{crash_course,leet_code,systems,interop/crubit}/ # Rust crates, crash_course, and Crubit crates
+│   ├── spark/                                      # 14 Gold-proved SPARK Ada 2022 robotics/AV safety modules + Debug_Pools RAII
 │   └── python/leet_code/                           # Python package (typed)
 ├── test/
+│   ├── aunit/                                      # 60-test AUnit + ASan/UBSan suite (`spark_katas_tests.gpr`)
 │   ├── cpp/{common,leet_code,systems,interop/crubit}/     # C++ GoogleTest and Crubit interop suites
 │   ├── c/{leet_code,systems}/                      # C23 GoogleTest (*_c_test.cpp) + pure C23 (*_c23_test.c) suites
 │   ├── rust/{leet_code,systems,interop/crubit}/    # Rust integration test suites
-│   └── python/{leet_code,scripts}/                 # pytest suites
+│   └── python/{leet_code,scripts}/                 # pytest suites (including test_spark_practice.py)
 ├── examples/
+│   ├── ada/baremetal_uart_mmio/                    # Gold-proved freestanding ARMv8-A PL011 UART0 MMIO + out-of-tree RTS builder
 │   ├── cpp/systems/                                # standalone multi-process C++ systems examples
 │   ├── c/systems/                                  # standalone multi-process C23 systems examples
 │   └── interop/crubit/                             # C++23 and Rust 2024 Crubit showcase demos
@@ -140,12 +154,13 @@ pixi run pre-commit           # prek over the whole tree
 │   ├── benchmarks/                                 # cyclopts + structlog + polars + arviz-stats Bayesian BEST scripts
 │   ├── ci/                                         # coverage gates, traceability, Cargo audit, Miri
 │   ├── crubit/                                     # hermetic Crubit bootstrapper and rs_bindings_from_cc wrapper
-│   └── examples/                                   # multi-process and Crubit example runners and verifiers
+│   ├── examples/                                   # multi-process and Crubit example runners and verifiers
+│   └── tools/                                      # spark_practice 14-module TDD curriculum engine and Red/Green verifier
 ├── .agents/
 │   ├── rules/                                      # scoped Antigravity rules (.agents/rules/*.md)
-│   ├── plugins/{leetcode,systems}/                 # track plugins and skills
+│   ├── plugins/{leetcode,spark-practice,systems}/  # track plugins and skills
 │   └── skills/{optimization-loop,rust-systems-tdd-coach}/ # workspace skills & references
-└── .github/workflows/             # ci (17 required check runs across main, feat/**, fix/**; isolated caches), scorecard
+└── .github/workflows/             # ci (multi-OS C++/Rust/Python/SPARK/Crubit matrix across main, feat/**, fix/**), scorecard
 ```
 
 ## Adding a LeetCode problem
@@ -195,6 +210,24 @@ Rust crash course and senior interview preparation workflow tailored for veteran
 - **Interview-Grade Critique**: Evaluates completed implementations against a 4-pillar rubric (idiomatic Rust/Edition 2024,
   zero-cost abstractions, memory safety/Miri, algorithmic complexity).
 
+## Practicing SPARK Ada 2022 formal verification
+
+Use the `spark-practice` agent plugin (`.agents/plugins/spark-practice/`, `/spark-tdd-coach`) or `pixi run spark-practice` for a
+14-module, TDD-first SPARK Ada 2022 Gold and polyglot ISO C23 / C++23 FFI curriculum (including Module 01 IEEE-754 `NaN` shield,
+Module 13 IEEE-754 `binary64` `-ffp-contract=off` Control Barrier Function rounding-slack lemmas, and Module 14 discriminated
+variant-record Simplex HSM `Contract_Cases`, plus the freestanding ARMv8-A PL011 UART0 MMIO kata in
+`examples/ada/baremetal_uart_mmio/`):
+
+- **Checked-In Gold Reference Suite**: `src/spark/` and `test/aunit/` prove 100% of Verification Conditions at `--level=4`
+  (`pixi run prove-katas`) and pass 60 AUnit + `GNAT.Debug_Pools` RAII tests under GCC ASan + UBSan (`pixi run test-aunit`).
+- **Isolated Red/Green Practice Scaffolding**: `pixi run spark-practice scaffold <slug>` generates self-contained exercises under
+  gitignored `src/spark/practice/<slug>/` and verifies both `--phase red` and `--phase green --level 4` (`0` unproved VCs,
+  `0` leaked `___ghost_` symbols).
+- **Zero-Copyleft Bare-Metal ARM64 Synthesis**: `pixi run test-baremetal-mmio` synthesizes a minimal ARMv8-A ZFP runtime overlay
+  strictly out-of-tree under `build/baremetal_uart_mmio/rts/` (keeping the repository 100% `MIT` with zero tracked FSF GPLv3 RTS
+  files), cross-links an `ELF64 EM_AARCH64` image, and boots it on QEMU `virt,gic-version=3` (`cortex-a72`) when `qemu-system-aarch64`
+  is installed.
+
 ## Quality gates
 
 - **C++23 & ISO C23**: CMake 4.5+ (`CMD_NON_TARGET_DIRECTIVE`, `FILE_SET HEADERS`/`SOURCES`, CPS `PACKAGE_INFO`, SPDX 3.0.1 `SBOM` with `SPDX_LICENSE "MIT"`),
@@ -204,10 +237,14 @@ Rust crash course and senior interview preparation workflow tailored for veteran
   `undocumented_unsafe_blocks` denied), `cargo test --workspace`, strict-provenance Miri verification on `systems` (`miri-systems`), Cargo supply-chain audit
   (`audit`), 85% line coverage (`cov-rust`), and bidirectional Crubit interop (`test-interop`, `interop-release`, `clippy-interop`).
 - **Python**: Python 3.15 (`PEP 649` native annotations, `TID251` bans `from __future__ import annotations`), ruff (23 families, 88 cols, double quotes,
-  `RUF201` full rule names), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`) with 85% coverage on `src/python/leet_code` and
-  `leetcode_mcp`, `deptry` + `pip-audit` (`audit`), and reactive Marimo (`notebook-check`).
-- **Repo & CI**: gersemi, tombi (`format-toml-check`), prek, rumdl, gitleaks, actionlint, zizmor, Renovate config validation, and 17 required CI check runs
-  across `main`, `feat/**`, and `fix/**` with flavor-isolated `actions/cache` keys (`ccache`, Cargo, Miri, Crubit).
+  `RUF201` full rule names), `basedpyright` strict + `ty`, pytest 9+ (`hypothesis`, `pytest-randomly`) with 85% coverage on `src/python/leet_code`,
+  `leetcode_mcp`, and `scripts/tools`, `deptry` + `pip-audit` (`audit`), and reactive Marimo (`notebook-check`).
+- **SPARK Ada 2022 & Bare-Metal ARM64 MMIO**: 100% pure SPARK 2014 Gold deductive proofs (`gnatprove --mode=all --level=4 --prover=cvc5,z3,altergo`,
+  `--checks-as-errors=on --proof-warnings=on --warnings=error`, `-ffp-contract=off`, zero TLA+ / zero JVM), `gnatformat --check`, 60-test AUnit +
+  `GNAT.Debug_Pools` RAII suite under ASan/UBSan, and out-of-tree ARMv8-A PL011 UART0 MMIO cross-build & QEMU verification across `ubuntu-latest`,
+  `ubuntu-24.04-arm`, and `macos-latest`.
+- **Repo & CI**: gersemi, tombi (`format-toml-check`), prek, rumdl, gitleaks, actionlint, zizmor, Renovate config validation, and multi-OS CI matrix check runs
+  across `main`, `feat/**`, and `fix/**` with flavor-isolated `actions/cache` keys (`ccache`, Cargo, Miri, Crubit, Alire).
 
 ## License
 

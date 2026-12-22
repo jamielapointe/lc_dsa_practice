@@ -1,0 +1,144 @@
+pragma Ada_2022;
+with Interfaces;   use Interfaces;
+with Interfaces.C; use Interfaces.C;
+
+--  OS-Agnostic Robotics / Autonomous Vehicle Safety Envelope Specification
+--  Traceable Requirements: {{REQ_PREFIX}}-REQ-001 .. {{REQ_PREFIX}}-REQ-004
+
+package {{PACKAGE_NAME}}
+  with SPARK_Mode => On
+is
+   Dof_Count      : constant := 6;
+   Max_Cmd_Age_Ns : constant Unsigned_64 := 5_000_000; --  5 ms monotonic budget
+   Max_Torque_Nm  : constant := 250.0;
+
+   type Joint_Index is range 0 .. Dof_Count - 1;
+
+   --  Constrained float subtypes statically banish IEEE-754 NaN and +/-Inf
+   subtype Finite_Torque_Nm is C_float range -Max_Torque_Nm .. Max_Torque_Nm;
+   subtype Non_Negative_Torque_Nm is C_float range 0.0 .. Max_Torque_Nm;
+
+   --  Raw unconstrained C23 FFI float array validated via 'Valid before range comparison
+   type Raw_Torque_Array is array (Joint_Index) of C_float
+   with Convention => C, Size => 192, Component_Size => 32;
+
+   type Torque_Array is array (Joint_Index) of Finite_Torque_Nm
+   with Convention => C, Size => 192, Component_Size => 32;
+
+   type Limit_Array is array (Joint_Index) of Non_Negative_Torque_Nm
+   with Convention => C, Size => 192, Component_Size => 32;
+
+   type Gate_State is (State_Init, State_Active, State_Fault_Latched)
+   with Convention => C, Size => 32;
+
+   for Gate_State use (State_Init => 0, State_Active => 1, State_Fault_Latched => 2);
+
+   type Gate_Status is
+     (Status_Ok,
+      Status_Err_Not_Active,
+      Status_Err_Stale_Cmd,
+      Status_Err_Invalid_Scalar,
+      Status_Err_Limit_Exceeded,
+      Status_Err_Not_Implemented)
+   with Convention => C, Size => 32;
+
+   for Gate_Status use
+     (Status_Ok                  => 0,
+      Status_Err_Not_Active      => 1,
+      Status_Err_Stale_Cmd       => 2,
+      Status_Err_Invalid_Scalar  => 3,
+      Status_Err_Limit_Exceeded  => 4,
+      Status_Err_Not_Implemented => 255);
+
+   type Actuation_Command is record
+      Timestamp_Ns : Unsigned_64;
+      Desired_Nm   : Raw_Torque_Array;
+   end record
+   with Convention => C, Size => 256, Alignment => 8;
+
+   for Actuation_Command use
+     record
+       Timestamp_Ns at 0 range 0 .. 63;
+       Desired_Nm at 8 range 0 .. 191;
+     end record;
+
+   type Safety_Envelope is record
+      Max_Abs_Nm : Limit_Array;
+      State      : Gate_State;
+   end record
+   with Convention => C, Size => 224, Alignment => 4;
+
+   for Safety_Envelope use
+     record
+       Max_Abs_Nm at 0 range 0 .. 191;
+       State at 24 range 0 .. 31;
+     end record;
+
+   function Is_Zero_Torque (Values : Torque_Array) return Boolean
+   is (for all J in Joint_Index => Values (J) = 0.0)
+   with Ghost => Static;
+
+   function Is_Fresh (Cmd_Time_Ns : Unsigned_64; Now_Ns : Unsigned_64) return Boolean
+   is (Now_Ns >= Cmd_Time_Ns and then Now_Ns - Cmd_Time_Ns <= Max_Cmd_Age_Ns)
+   with Ghost => Static;
+
+   function Raw_All_Finite (Desired : Raw_Torque_Array) return Boolean
+   is (for all J in Joint_Index => Desired (J)'Valid)
+   with Ghost => Static;
+
+   function Within_Limits (Desired : Raw_Torque_Array; Limits : Limit_Array) return Boolean
+   is (for all J in Joint_Index => Desired (J) >= -Limits (J) and then Desired (J) <= Limits (J))
+   with Ghost => Static, Pre => Raw_All_Finite (Desired);
+
+   function Matches_Desired (Actual : Torque_Array; Desired : Raw_Torque_Array) return Boolean
+   is (for all J in Joint_Index => Actual (J) = Desired (J))
+   with Ghost => Static, Pre => Raw_All_Finite (Desired);
+
+   --  Gold-level safety command interceptor ({{REQ_PREFIX}}-REQ-001..004).
+   --  SPARK 2014 FFI Ingress Note:
+   --  https://docs.adacore.com/spark2014-docs/html/lrm/representation-issues.html#data-validity
+   --  http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-13-9-2.html
+   --  Zero-Trust FFI marks both Env and Cmd Potentially_Invalid and checks 'Valid_Scalars /
+   --  'Valid on raw C_float elements BEFORE finite range checks so 600.0 Nm maps to
+   --  Status_Err_Limit_Exceeded rather than Status_Err_Invalid_Scalar.
+   procedure Evaluate_Command
+     (Env      : in out Safety_Envelope;
+      Cmd      : Actuation_Command;
+      Now_Ns   : Unsigned_64;
+      Safe_Out : out Torque_Array;
+      Status   : out Gate_Status)
+   with
+     --  SAFETY: Zero-Trust C23 FFI boundary; untrusted caller memory for Env and Cmd
+     --  is validated via 'Valid_Scalars / 'Valid before constrained arithmetic.
+     Potentially_Invalid => (Env, Cmd),
+     Export              => True,
+     Convention          => C,
+     External_Name       => "{{C_SYMBOL_PREFIX}}_evaluate_command",
+     Global              => null,
+     Depends             =>
+       (Env => (Env, Cmd, Now_Ns), Safe_Out => (Env, Cmd, Now_Ns), Status => (Env, Cmd, Now_Ns)),
+     Always_Terminates,
+     Post                =>
+       Status /= Status_Err_Not_Implemented
+       and then (if not Env'Old'Valid_Scalars
+                 then
+                   Status = Status_Err_Invalid_Scalar
+                   and then Env.State = State_Fault_Latched
+                   and then Is_Zero_Torque (Safe_Out)
+                 elsif Status = Status_Ok
+                 then
+                   Env.Max_Abs_Nm = Env'Old.Max_Abs_Nm
+                   and then Env'Old.State = State_Active
+                   and then Env.State = State_Active
+                   and then Cmd'Valid_Scalars
+                   and then Is_Fresh (Cmd.Timestamp_Ns, Now_Ns)
+                   and then Within_Limits (Cmd.Desired_Nm, Env.Max_Abs_Nm)
+                   and then Matches_Desired (Safe_Out, Cmd.Desired_Nm)
+                 else
+                   Env.Max_Abs_Nm = Env'Old.Max_Abs_Nm
+                   and then Is_Zero_Torque (Safe_Out)
+                   and then (if Env'Old.State = State_Active
+                             then Env.State = State_Fault_Latched
+                             else Env.State = Env'Old.State));
+
+end {{PACKAGE_NAME}};

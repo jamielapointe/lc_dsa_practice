@@ -1,0 +1,36 @@
+pragma Ada_2022;
+
+--  STRICT RED-PHASE ANTI-SPOILER STUB
+--  Compiles cleanly with zero warnings under -gnat2022 -gnatwa -gnatwe.
+--  Initializes all `out` parameters to deterministic fail-safe sentinels so
+--  4-tier functional tests fail cleanly in `--phase red` without leaking
+--  safety logic, watchdog arithmetic, or Loop_Invariant clauses.
+
+package body {{PACKAGE_NAME}}
+  with SPARK_Mode => On
+is
+
+   procedure Evaluate_Command
+     (Env      : in out Safety_Envelope;
+      Cmd      : Actuation_Command;
+      Now_Ns   : Unsigned_64;
+      Safe_Out : out Torque_Array;
+      Status   : out Gate_Status)
+   is
+      pragma Unreferenced (Cmd, Now_Ns);
+   begin
+      --  TODO({{REQ_PREFIX}}-REQ-001): Reject non-Active envelope states and
+      --    preserve existing State_Init / State_Fault_Latched latch invariant.
+      --  TODO({{REQ_PREFIX}}-REQ-002): Validate C/FFI scalar ingress with
+      --    'Valid before range arithmetic to block NaN / +/-Inf bit patterns.
+      --  TODO({{REQ_PREFIX}}-REQ-003): Verify monotonic timestamp freshness
+      --    (reject clock rollback Now_Ns < Cmd.Timestamp_Ns and stale commands).
+      --  TODO({{REQ_PREFIX}}-REQ-004): Verify per-joint torque bounds with a
+      --    complete Loop_Invariant (including unmodified-element frame clauses)
+      --    and latch State_Fault_Latched + zero Safe_Out on any violation.
+      Env.State := Env.State;
+      Safe_Out := [others => 0.0];
+      Status := Status_Err_Not_Implemented;
+   end Evaluate_Command;
+
+end {{PACKAGE_NAME}};

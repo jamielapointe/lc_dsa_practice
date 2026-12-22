@@ -1,0 +1,50 @@
+with "sparklib.gpr";
+
+project Spark_Katas is
+
+   for Languages use ("Ada");
+   for Source_Dirs use ("src/spark");
+   for Object_Dir use "obj/spark";
+   for Create_Missing_Dirs use "True";
+
+   package Compiler is
+      for Local_Configuration_Pragmas use "gnat.adc";
+      for Default_Switches ("Ada") use
+        ("-gnat2022",
+         "-gnatW8",
+         "-gnatwa",
+         "-gnatwe",
+         "-gnatw.X",
+         "-gnatVa",
+         "-gnato11",
+         "-ffp-contract=off",
+         "-gnaty3aAbBcefhiIklnOprStux",
+         "-gnatyM100",
+         "-fstack-usage",
+         "-Wstack-usage=4096",
+         "-fcallgraph-info=su,da",
+         "-gnatR2jms",
+         "-fPIC",
+         "-O2",
+         "-g",
+         "-gnata");
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--mode=all",
+         "--level=4",
+         "--prover=cvc5,z3,altergo",
+         "--checks-as-errors=on",
+         "--proof-warnings=on",
+         "--warnings=error",
+         "--report=all",
+         "-j0");
+   end Prove;
+
+   package Format is
+      for Width ("Ada") use "100";
+      for Indentation ("Ada") use "3";
+   end Format;
+
+end Spark_Katas;

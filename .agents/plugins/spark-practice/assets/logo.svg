@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="SPARK Practice Robotics Safety Shield Logo">
+  <defs>
+    <linearGradient id="shieldBorder" x1="36" y1="28" x2="220" y2="228" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="55%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="shieldFill" x1="128" y1="28" x2="128" y2="228" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0B1120"/>
+    </linearGradient>
+    <linearGradient id="proofGold" x1="82" y1="156" x2="178" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer safety island shield (~11% margin baked in: x=40..216, y=28..228) -->
+  <path
+    d="M 128 28 L 216 64 V 128 C 216 178 178 213 128 228 C 78 213 40 178 40 128 V 64 Z"
+    fill="url(#shieldFill)"
+    stroke="url(#shieldBorder)"
+    stroke-width="8"
+    stroke-linejoin="round"
+  />
+
+  <!-- Inner formal boundary contour -->
+  <path
+    d="M 128 43 L 202 73 V 127 C 202 169 170 199 128 213 C 86 199 54 169 54 127 V 73 Z"
+    fill="none"
+    stroke="#38BDF8"
+    stroke-opacity="0.45"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Autonomous perception / lidar envelope arcs -->
+  <path
+    d="M 92 84 A 46 46 0 0 1 164 84"
+    fill="none"
+    stroke="#22D3EE"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 104 95 A 30 30 0 0 1 152 95"
+    fill="none"
+    stroke="#34D399"
+    stroke-width="3.5"
+    stroke-linecap="round"
+  />
+
+  <!-- Physical robotics kinematic linkage & safety gate nodes -->
+  <line x1="78" y1="158" x2="108" y2="122" stroke="#38BDF8" stroke-width="4.5" stroke-linecap="round"/>
+  <line x1="108" y1="122" x2="148" y2="122" stroke="#38BDF8" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="78" cy="158" r="6.5" fill="#0B1120" stroke="#22D3EE" stroke-width="3.5"/>
+  <circle cx="108" cy="122" r="6.5" fill="#0B1120" stroke="#22D3EE" stroke-width="3.5"/>
+
+  <!-- Gold formal proof verification check -->
+  <path
+    d="M 94 143 L 118 167 L 172 107"
+    fill="none"
+    stroke="url(#proofGold)"
+    stroke-width="12"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- SPARK four-point star emblem -->
+  <path
+    d="M 128 53 L 133 65 L 145 70 L 133 75 L 128 87 L 123 75 L 111 70 L 123 65 Z"
+    fill="#FEF08A"
+  />
+</svg>

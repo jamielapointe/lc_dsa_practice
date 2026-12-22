@@ -1,0 +1,29 @@
+--  Local Configuration Pragmas for OS-Agnostic SPARK Ada 2022 Practice Katas
+pragma Ada_2022;
+pragma SPARK_Mode (On);
+
+--  Deterministic concurrency and sequential package elaboration (LRM D.13, H.6)
+pragma Profile (Jorvik);
+pragma Partition_Elaboration_Policy (Sequential);
+
+--  Zero dynamic heap allocation, zero controlled parts, and bounded stack/WCET (LRM H.4)
+pragma Restrictions (No_Allocators);
+pragma Restrictions (No_Local_Allocators);
+pragma Restrictions (No_Anonymous_Allocators);
+pragma Restrictions (No_Implicit_Heap_Allocations);
+pragma Restrictions (No_Secondary_Stack);
+pragma Restrictions (No_Finalization);
+pragma Restrictions (No_Exception_Propagation);
+pragma Restrictions (No_Recursion);
+pragma Restrictions (No_Access_Subprograms);
+pragma Restrictions (No_Unchecked_Deallocation);
+
+--  Keep deductive contracts compatible with erased Static Ghost specs while gnatprove proves 100%
+pragma Assertion_Policy
+  (Post           => Ignore,
+   Contract_Cases => Ignore,
+   Loop_Invariant => Ignore,
+   Ghost          => Ignore);
+
+--  Secondary-stack-safe minimized overflow checking (paired with -gnato11; never -gnato13)
+pragma Overflow_Mode (General => Strict, Assertions => Minimized);

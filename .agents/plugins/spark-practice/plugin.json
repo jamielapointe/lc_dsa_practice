@@ -1,0 +1,31 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "spark-practice",
+  "displayName": "SPARK Ada 2022 Robotics & AV TDD Practice",
+  "version": "0.2.0",
+  "description": "TDD-driven 14-module SPARK Ada 2022 formal verification coach covering IEEE-754 NaN/binary64 CBF float hygiene, discriminated variant-record Simplex HSMs, 5-property volatile MMIO, and zero-copy ISO C23 / C++23 FFI interoperability.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Start the autonomous 14-module SPARK Ada 2022 curriculum with /spark-tdd-coach to practice robotics safety contracts",
+    "Scaffold Module 13 (IEEE-754 binary64 CBF float-hygiene lemmas) or Module 14 (variant-record Simplex HSM Contract_Cases) with /spark-tdd-coach",
+    "Set up a zero-copy SPARK Ada 2022 + ISO C23 and C++23 std::expected FFI command-interceptor kata with /spark-tdd-coach"
+  ],
+  "author": {
+    "name": "Jamie LaPointe",
+    "url": "https://github.com/jamielapointe"
+  },
+  "homepage": "https://github.com/jamielapointe/lc_dsa_practice",
+  "repository": "https://github.com/jamielapointe/lc_dsa_practice",
+  "license": "MIT",
+  "keywords": [
+    "ada-spark",
+    "spark-ada-2022",
+    "formal-verification",
+    "control-barrier-functions",
+    "simplex-architecture",
+    "robotics",
+    "c23",
+    "cpp23",
+    "tdd"
+  ]
+}

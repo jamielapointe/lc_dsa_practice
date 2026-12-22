@@ -3,7 +3,7 @@
 Verifies that `.github/workflows/ci.yml` preserves repository ruleset, supply-chain,
 cache-isolation, and verification-gate invariants:
 - Expands to all 17 workflow check-run names enforced on `main` under ruleset 24262696
-  (with retired Go CI jobs pruned).
+  plus the 3-OS `SPARK Katas` matrix check runs (20 total, with retired Go CI jobs pruned).
 - Triggers pull-request CI on `main`, `feat/**`, and `fix/**` to validate stacked PRs.
 - Enforces `permissions: contents: read`, `persist-credentials: false`, and 40-char
   commit SHA pinning (with version comments) on every `uses:` directive.
@@ -52,7 +52,15 @@ REQUIRED_RULESET_CHECK_RUN_CONTEXTS = frozenset({
     "Crubit Interop (ubuntu-latest)",
     "Crubit Interop (macos-latest)",
 })
-EXPECTED_CHECK_RUN_CONTEXTS = REQUIRED_RULESET_CHECK_RUN_CONTEXTS
+SPARK_KATAS_CHECK_RUN_CONTEXTS = frozenset({
+    "SPARK Katas (ubuntu-latest)",
+    "SPARK Katas (ubuntu-24.04-arm)",
+    "SPARK Katas (macos-latest)",
+})
+EXPECTED_CHECK_RUN_CONTEXTS = (
+    REQUIRED_RULESET_CHECK_RUN_CONTEXTS | SPARK_KATAS_CHECK_RUN_CONTEXTS
+)
+EXPECTED_CHECK_RUN_COUNT = len(EXPECTED_CHECK_RUN_CONTEXTS)
 
 EXPECTED_CCACHE_FLAVORS: dict[str, tuple[str, ...]] = {
     "cpp-tests": ("release",),
@@ -396,6 +404,7 @@ def validate_cache_isolation(workflow: dict[str, object]) -> None:
             seen_restore_prefixes[prefix] = job_id
 
     _validate_rust_and_miri_caches(jobs)
+    _validate_alire_cache(jobs)
 
 
 def _validate_rust_and_miri_caches(jobs: dict[str, dict[str, object]]) -> None:
@@ -478,12 +487,44 @@ def _validate_miri_cache(rust_test_caches: list[dict[str, object]]) -> None:
         raise ValueError(msg)
 
 
+def _validate_alire_cache(jobs: dict[str, dict[str, object]]) -> None:
+    """Verifies the dedicated Alire crate cache step on `spark-katas`.
+
+    Args:
+        jobs: Mapping of all workflow jobs.
+
+    Raises:
+        ValueError: If `spark-katas` Alire cache step is missing or misconfigured.
+    """
+    alire_caches = _cache_steps_for_job(jobs["spark-katas"], "spark-katas")
+    expected_alire_paths = ("~/.cache/alire", "alire/cache")
+    alire_cfgs = [
+        cfg
+        for cfg in alire_caches
+        if _multiline_items(cfg.get("path")) == expected_alire_paths
+    ]
+    if len(alire_cfgs) != 1:
+        msg = "spark-katas must define a dedicated Alire cache step"
+        raise ValueError(msg)
+
+    alire_key = str(alire_cfgs[0].get("key", ""))
+    alire_restore = _multiline_items(alire_cfgs[0].get("restore-keys"))
+    expected_alire_prefix = "alire-${{ runner.os }}-${{ runner.arch }}-"
+    if (
+        not alire_key.startswith(expected_alire_prefix)
+        or "hashFiles('alire.toml'" not in alire_key
+        or alire_restore != (expected_alire_prefix,)
+    ):
+        msg = f"Invalid Alire cache configuration: key={alire_key!r}, restore={alire_restore!r}"
+        raise ValueError(msg)
+
+
 @pytest.mark.unit
 class TestContinuousIntegrationWorkflow:
     """Verifies live `.github/workflows/ci.yml` structure, caches, and gates."""
 
     def test_preserves_required_ruleset_check_run_contexts(self) -> None:
-        """Verify ci.yml emits all 17 required ruleset check runs without Go jobs."""
+        """Verify ci.yml emits all 17 required ruleset check runs + 3 SPARK Katas runs."""
         raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
         workflow = _load_workflow(raw_yaml)
         jobs = _get_jobs(workflow)
@@ -491,11 +532,15 @@ class TestContinuousIntegrationWorkflow:
 
         assert "go-tests" not in jobs
         assert "go-coverage" not in jobs
-        assert len(expanded) == 17, (
-            f"Expected 17 check runs, got {len(expanded)}: {expanded}"
+        assert "spark-katas" in jobs
+        assert len(expanded) == EXPECTED_CHECK_RUN_COUNT, (
+            f"Expected {EXPECTED_CHECK_RUN_COUNT} check runs, got {len(expanded)}: {expanded}"
         )
-        assert len(set(expanded)) == 17, f"Duplicate check-run names: {expanded}"
+        assert len(set(expanded)) == EXPECTED_CHECK_RUN_COUNT, (
+            f"Duplicate check-run names: {expanded}"
+        )
         expanded_set = frozenset(expanded)
+        assert expanded_set >= REQUIRED_RULESET_CHECK_RUN_CONTEXTS
         assert expanded_set == EXPECTED_CHECK_RUN_CONTEXTS
 
     def test_triggers_pull_request_ci_on_stacked_feature_and_fix_branches(self) -> None:
@@ -574,6 +619,25 @@ class TestContinuousIntegrationWorkflow:
             rust_steps.get("Run Miri unsafe verification on systems crate")
             == "pixi run miri-systems"
         )
+
+        spark_steps = {
+            str(step.get("name")): str(step.get("run", "")).strip()
+            for step in _get_steps(jobs["spark-katas"], "spark-katas")
+            if "run" in step
+        }
+        gold_step = spark_steps.get(
+            "Run Gold SPARK formal proofs, gnatformat check & AUnit ASan/UBSan suite",
+            "",
+        )
+        assert "pixi run prove-katas" in gold_step
+        assert "pixi run ada-format-check" in gold_step
+        assert "pixi run test-aunit" in gold_step
+        mmio_step = spark_steps.get(
+            "Verify bare-metal ARM64 PL011 MMIO cross-build & spark-practice TDD suite",
+            "",
+        )
+        assert "pixi run test-baremetal-mmio" in mmio_step
+        assert "pixi run pytest test/python/test_spark_practice.py -v" in mmio_step
 
         assert "cpp-benchmark" not in raw_yaml
         assert "BUILD_BENCHMARKS" not in raw_yaml

@@ -8,7 +8,7 @@ default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
 default_language_version:
   python: python3.15
-exclude: '^(\.agents/(scratch|swarm|teamwork|tmp|workflows)/|\.agent/|_agents/|_agent/|\.claude/|\.codex/|\.cursor/|\.gemini/|\.pixi/|\.rumdl_cache/|\.venv/|\.windsurf/|build/|data/|dist/|pixi\.lock$|uv\.lock$|\.mcp\.json$|CLAUDE\.md$|BRIEFING\.md$|DISPATCH\.md$|HANDOFF\.md$|ORIGINAL_REQUEST\.md$|PLAN\.md$|PROGRESS\.md$|PROJECT\.md$|SCOPE\.md$|TASK\.md$|TEST_INFRA\.md$|TEST_READY\.md$|WALKTHROUGH\.md$|handoff\.md$|implementation_plan\.md$|progress\.md$|task\.md$|walkthrough\.md$)'
+exclude: '^(\.agents/(scratch|swarm|teamwork|tmp|workflows)/|\.agent/|_agents/|_agent/|\.claude/|\.codex/|\.cursor/|\.gemini/|\.pixi/|\.rumdl_cache/|\.venv/|\.windsurf/|alire/|bin/|build/|config/|data/|dist/|gnatprove/|lib/|obj/|src/spark/practice/|pixi\.lock$|uv\.lock$|\.mcp\.json$|CLAUDE\.md$|BRIEFING\.md$|DISPATCH\.md$|HANDOFF\.md$|ORIGINAL_REQUEST\.md$|PLAN\.md$|PROGRESS\.md$|PROJECT\.md$|SCOPE\.md$|TASK\.md$|TEST_INFRA\.md$|TEST_READY\.md$|WALKTHROUGH\.md$|handoff\.md$|implementation_plan\.md$|progress\.md$|task\.md$|walkthrough\.md$)'
 
 repos:
   # ---------------------------------------------------------------------------
