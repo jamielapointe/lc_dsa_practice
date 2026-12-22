@@ -194,8 +194,13 @@ def test_root_cmakelists_cmake45_features() -> None:
     assert re.search(r"\bCOMPAT_VERSION\b", content), (
         "Root project() call must define COMPAT_VERSION"
     )
-    assert re.search(r'SPDX_LICENSE\s+"Apache-2\.0"', content), (
-        'Root project() call must define SPDX_LICENSE "Apache-2.0"'
+    assert re.search(r'SPDX_LICENSE\s+"MIT"', content), (
+        'Root project() call must define SPDX_LICENSE "MIT"'
+    )
+    license_path = REPO_ROOT / "LICENSE"
+    assert license_path.is_file(), "Root MIT LICENSE file must exist"
+    assert "MIT License" in license_path.read_text(encoding="utf-8"), (
+        "Root LICENSE file must contain standard MIT License header"
     )
     assert re.search(
         r"cmake_diagnostic\(\s*SET\s+CMD_STRICT\s+WARN\s+RECURSE\s*\)",
@@ -785,8 +790,8 @@ def _verify_installed_cps_and_sbom(install_dir: Path) -> None:
     for comp_name, comp_val in components.items():
         assert isinstance(comp_val, dict)
         comp_dict = cast("dict[str, object]", comp_val)
-        assert comp_dict.get("license") == "Apache-2.0", (
-            f"CPS component {comp_name!r} missing Apache-2.0 license"
+        assert comp_dict.get("license") == "MIT", (
+            f"CPS component {comp_name!r} missing MIT license"
         )
 
     sbom_dir = install_dir / "lib" / "sbom" / "lc_dsa_practice"

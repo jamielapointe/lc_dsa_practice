@@ -27,16 +27,18 @@ class TestTier1PluginManifest:
     """Tier 1: validation of plugin.json and mcp_config.json."""
 
     def test_plugin_json_structure(self) -> None:
-        """The manifest advertises C++, Python, Rust, and Go."""
+        """The manifest advertises C++, Python, and Rust without retired Go support."""
         data = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
         assert data["name"] == "leetcode"
         for key in ("displayName", "version", "description"):
             assert key in data
+        assert "Go" not in data["displayName"]
+        assert re.search(r"\bgo test\b", data["description"].lower()) is None
         prompts = " ".join(data["suggestedPrompts"])
         assert "C++" in prompts
         assert "Python" in prompts
         assert "Rust" in prompts
-        assert "Go" in prompts
+        assert "Go" not in prompts
         assert (PLUGIN_ROOT / data["logo"]).is_file()
 
     def test_mcp_config_launches_through_pixi(self) -> None:
@@ -56,23 +58,25 @@ class TestTier2SkillSpecification:
     """Tier 2: validation of the leetcode-setup skill."""
 
     def test_skill_frontmatter(self) -> None:
-        """SKILL.md has valid frontmatter."""
+        """SKILL.md has valid frontmatter with negative trigger."""
         content = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
         match = re.match(r"^---\n(.*?)\n---", content, re.DOTALL)
         assert match is not None
         assert "name: leetcode-setup" in match.group(1)
         assert "description:" in match.group(1)
+        assert "do not use for" in match.group(1).lower()
 
     def test_skill_requires_explicit_language(self) -> None:
-        """The skill must make the user choose cpp, python, rust, or go and link all references."""
+        """The skill must make the user choose cpp, python, or rust and omit retired go."""
         content = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
         assert "Determine the language" in content
         assert "Never guess or default" in content
         assert "references/cpp.md" in content
         assert "references/python.md" in content
         assert "references/rust.md" in content
-        assert "references/go.md" in content
-        assert "go_snippet" in content
+        assert "references/go.md" not in content
+        assert "go_snippet" not in content
+        assert not (SKILL_ROOT / "references" / "go.md").exists()
         assert "github-mcp-server" in content
         assert "LEETCODE_SESSION" in content
         assert "read -rs" in content
@@ -119,21 +123,6 @@ class TestTier2SkillSpecification:
                     "cargo clippy",
                     "pixi run",
                     "std::time::Instant",
-                ],
-            ),
-            (
-                "go.md",
-                [
-                    "src/go/leet_code/<slug_snake>/",
-                    "github.com/jamielapointe/lc_dsa_practice/src/go/leet_code/structures",
-                    "Constructor",
-                    "for b.Loop()",
-                    "gofmt",
-                    "go vet",
-                    "go fix -diff",
-                    "go test -race",
-                    "pixi run",
-                    "git push",
                 ],
             ),
         ],
@@ -211,8 +200,8 @@ class TestTier4ReferenceProblems:
         assert 'name = "two_sum_test"' in crate_cargo
         assert "pub mod two_sum;" in lib_rs
 
-    def test_model_naming_helpers_cover_both_languages(self) -> None:
-        """ProblemMetadata derives file and package names for C++, Python, Rust, and Go."""
+    def test_model_naming_helpers_cover_supported_languages(self) -> None:
+        """ProblemMetadata derives file names for C++, Python, and Rust without Go fields."""
         details = ProblemDetails(
             frontend_id=1,
             question_id=1,
@@ -223,7 +212,7 @@ class TestTier4ReferenceProblems:
             description_markdown="...",
             cpp_snippet="class Solution {};",
             python_snippet="class Solution: ...",
-            go_snippet="func twoSum(nums []int, target int) []int { return nil }",
+            rust_snippet="impl Solution {}",
             sample_test_case="",
         )
         assert details.header_filename == "two_sum.hpp"
@@ -233,17 +222,16 @@ class TestTier4ReferenceProblems:
         assert details.python_test_filename == "test_two_sum.py"
         assert details.rust_module_filename == "two_sum.rs"
         assert details.rust_test_filename == "two_sum_test.rs"
-        assert details.go_package_name == "twosum"
-        assert details.go_module_filename == "two_sum.go"
-        assert details.go_test_filename == "two_sum_test.go"
+        assert not hasattr(details, "go_snippet")
+        assert not hasattr(details, "go_package_name")
 
 
 class TestTier5LiveMCPProtocol:
     """Tier 5: live API query validation against LeetCode GraphQL (opt-in)."""
 
     @pytest.mark.live
-    async def test_live_client_returns_both_snippets(self) -> None:
-        """Problem #2 is fetched with C++, Python, Rust, and Go snippets."""
+    async def test_live_client_returns_supported_snippets(self) -> None:
+        """Problem #2 is fetched with C++, Python, and Rust snippets."""
         async with LeetCodeClient() as client:
             details = await client.fetch_problem(2)
         assert isinstance(details, ProblemDetails)
@@ -251,5 +239,4 @@ class TestTier5LiveMCPProtocol:
         assert "ListNode" in details.cpp_snippet
         assert "class Solution" in details.python_snippet
         assert "impl Solution" in details.rust_snippet
-        assert "func addTwoNumbers" in details.go_snippet
         assert len(details.constraints) >= 2

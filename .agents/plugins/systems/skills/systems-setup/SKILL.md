@@ -1,6 +1,12 @@
 ---
 name: systems-setup
-description: Scaffolds a low-level / embedded-style C++23, ISO C23, or Rust 1.100+ practice component in the systems track from a free-form problem statement (no website lookup). Produces an ASPICE-style requirements spec with traceable IDs, a documented header or module and stub implementation that outline the work (no solution), CMake/Cargo registration, and a comprehensive test suite (functional, boundary, resource, multi-thread, plus multi-process and fault-injection tiers where applicable) that starts in the TDD red state. Applies automotive / robotics constraints (ISO 26262 mindset, MISRA C++:2023 / C23 and AUTOSAR C++14 guidance, zero steady-state heap, no panics/exceptions or RTTI) targeting POSIX (Linux, embedded Linux, QNX).
+description: >-
+  Scaffolds a low-level / embedded-style C++23, ISO C23, or Rust 1.100+ practice component in the systems track from a free-form problem statement (no website
+  lookup). Produces an ASPICE-style requirements spec with traceable IDs, a documented header or module and stub implementation that outline the work (no
+  solution), CMake/Cargo registration, and a comprehensive test suite (functional, boundary, resource, multi-thread, plus multi-process and fault-injection
+  tiers where applicable) starting in the TDD red state under automotive / robotics constraints (ISO 26262 mindset, MISRA C++:2023 / C23, zero steady-state
+  heap, no panics/exceptions or RTTI). Do NOT use for LeetCode DSA algorithm puzzles (use leetcode-setup), implementing working solutions instead of TDD-red
+  stubs, or editing existing systems components and repository configuration.
 ---
 
 # Systems Setup Skill (safety-oriented C++23, C23 & Rust)
@@ -87,7 +93,7 @@ Run `git status`. If it is not clean, stop and ask the user to clean it first.
 
 ### Step 2: Standard GitHub workflow
 
-All GitHub interactions MUST use the `github-mcp-server` tools (never `gh` or `git push`):
+Remote GitHub issue and branch creation MUST use the `github-mcp-server` tools (`mimir-agent-kit_github` primary; never run `git push` during scaffolding):
 
 1. Update main locally: `git checkout main && git fetch --all --prune && git pull`.
 2. Create a GitHub issue titled `Systems: <Name>` whose body contains the user's problem statement verbatim and the chosen assumptions.

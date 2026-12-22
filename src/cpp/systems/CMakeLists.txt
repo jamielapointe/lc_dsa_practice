@@ -8,7 +8,7 @@
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
-set(_systems_spdx_license "Apache-2.0")
+set(_systems_spdx_license "MIT")
 if(DEFINED PROJECT_SPDX_LICENSE AND NOT "${PROJECT_SPDX_LICENSE}" STREQUAL "")
     set(_systems_spdx_license "${PROJECT_SPDX_LICENSE}")
 endif()
@@ -25,7 +25,7 @@ function(systems_add_library name)
         set(ARG_HEADERS "${PROJECT_SOURCE_DIR}/src/include/systems/${name}.hpp")
     endif()
 
-    set(spdx_license "Apache-2.0")
+    set(spdx_license "MIT")
     if(DEFINED PROJECT_SPDX_LICENSE AND NOT "${PROJECT_SPDX_LICENSE}" STREQUAL "")
         set(spdx_license "${PROJECT_SPDX_LICENSE}")
     endif()

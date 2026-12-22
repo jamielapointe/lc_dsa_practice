@@ -14,7 +14,7 @@ project(
     lc_dsa_practice
     VERSION 0.1.0
     COMPAT_VERSION 0.1.0
-    SPDX_LICENSE "Apache-2.0"
+    SPDX_LICENSE "MIT"
     DESCRIPTION
         "ISO C23 and C++23 LeetCode and low-level systems practice with modern CMake and strict tooling"
     LANGUAGES CXX C
