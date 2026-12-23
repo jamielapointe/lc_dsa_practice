@@ -1,0 +1,23 @@
+# Reference Alire 2.1.1+ Manifest Template for Standalone SPARK Ada 2022 Katas
+name = "{{CRATE_NAME}}"
+description = "OS-agnostic SPARK Ada 2022 robotics & AV safety kata ({{PACKAGE_NAME}})"
+version = "0.1.0-dev"
+
+authors = ["lc_dsa_practice SPARK Practice"]
+maintainers = ["Jamie LaPointe <jamielapointe@users.noreply.github.com>"]
+maintainers-logins = ["jamielapointe"]
+licenses = "MIT"
+tags = ["ada2022", "spark2014", "robotics", "safety", "tdd"]
+project-files = ["practice.gpr"]
+
+[gpr-set-externals]
+# Zero-heap / No_Secondary_Stack light profile for SPARKlib proof units.
+SPARKLIB_MODE = "light"
+SPARKLIB_BUILD = "Production"
+
+[[depends-on]]
+# OS-split GNAT FSF 16 selection:
+# - Linux (x86_64 / aarch64): `alr toolchain --select gnat_native=16.1.0 gprbuild=26.0.1`
+# - macOS 27.0+ (aarch64):    `alr toolchain --select gnat_native=16.2.0-pre0 gprbuild=26.0.1`
+gnat = ">=16.1"
+gnatprove = ">=16.2.0"

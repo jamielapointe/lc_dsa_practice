@@ -1,5 +1,5 @@
 # ==============================================================================
-# Git Ignore - Multi-Language (C++23, C23, Python 3.15, Rust 1.100+) Practice
+# Git Ignore - Multi-Language (C++23, C23, Python 3.15, Rust 1.100+, SPARK Ada 2022)
 # ==============================================================================
 
 # Prerequisites & Object files
@@ -47,6 +47,20 @@ Testing/
 
 # Cargo Build Artifacts
 target/
+
+# Alire, GNAT & SPARK Build Artifacts
+alire/
+/bin/
+/config/
+/lib/
+/obj/
+obj/
+gnatprove/
+*.ali
+*.adt
+*.bexch
+b__*.ad[bs]
+src/spark/practice/
 
 # CMake User Presets (per Modern CMake standards, CMakeUserPresets.json is gitignored)
 CMakeUserPresets.json

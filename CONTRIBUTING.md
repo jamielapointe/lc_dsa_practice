@@ -42,6 +42,11 @@ This guide covers the development workflow, security policies, dependency mainte
    pixi run interop-release     # build and test Crubit C++23 <-> Rust 2024 interop suite (Release/LTO)
    pixi run examples-interop    # build C++23 and Rust 2024 Crubit showcase demo executables
    pixi run clippy-interop      # run cargo clippy (-D warnings) across interop Rust crates
+   pixi run prove-katas         # prove all 14 SPARK Ada 2022 modules at Gold level 4 (cvc5, z3, altergo)
+   pixi run ada-format-check    # gnatformat --no-subprojects --check across all 3 Ada/SPARK GPR projects
+   pixi run test-aunit          # build & run 60-test AUnit + GNAT.Debug_Pools suite under ASan + UBSan
+   pixi run test-baremetal-mmio # prove & cross-build freestanding ARM64 PL011 MMIO ELF (+ QEMU smoke test)
+   pixi run spark-practice      # 14-module TDD SPARK Ada 2022 & C23/C++23 FFI practice CLI
    pixi run check-traceability  # systems specs (docs/systems) <-> GoogleTest RecordProperty / Rust // requirements: IDs
    pixi run typecheck           # basedpyright (strict) && ty check
    pixi run audit               # deptry, pip-audit, and Cargo supply-chain audit (workspace + interop)
@@ -69,8 +74,12 @@ This guide covers the development workflow, security policies, dependency mainte
   ephemeral artifacts in `build/miri-target/`), and `pixi run audit` audits both root `Cargo.lock` and standalone interop crates alongside Python dependencies.
 - Python 3.15 (`PEP 649` native annotations; `TID251` bans `from __future__ import annotations`; `PEP 810` `lazy import`, `PEP 814` `frozendict`,
   `PEP 661`, `PEP 750`), double quotes, 88 columns, grouped imports, Google-style docstrings, 23 Ruff families (`RUF201` full rule names), strict
-  typing via `basedpyright` + `ty`, and >= 85% branch coverage (`pixi run cov-python`) across `src/python/leet_code` and `leetcode_mcp`.
-- Workspace plugins live in `.agents/plugins/{leetcode,systems}` (supporting both Free and LeetCode Premium problems via user-local `~/.env`
+  typing via `basedpyright` + `ty`, and >= 85% branch coverage (`pixi run cov-python`) across `src/python/leet_code`, `leetcode_mcp`, and `scripts/tools`.
+- SPARK Ada 2022 (`pragma Ada_2022;`, `SPARK_Mode => On`, `-ffp-contract=off` in `spark_katas.gpr`, `test/aunit/spark_katas_tests.gpr`, and
+  `examples/ada/baremetal_uart_mmio/baremetal_uart_mmio.gpr`), formatted via `pixi run ada-format` (`gnatformat`), proved to 100% Gold VCs via
+  `pixi run prove-katas`, and strictly free of tracked FSF `GPL-3.0-or-later` GNAT runtime sources (bare-metal ARM64 ZFP RTS files synthesize out-of-tree under
+  gitignored `build/baremetal_uart_mmio/rts/`).
+- Workspace plugins live in `.agents/plugins/{leetcode,spark-practice,systems}` (supporting both Free and LeetCode Premium problems via user-local `~/.env`
   `LEETCODE_SESSION`, never committed to git).
 - Shared C++23 header-only utilities live in `src/include/common/*.hpp` (`namespace common`, CMake interface target `common::common`, linked across all C++
   tracks); C++ LeetCode code lives in namespace `leet_code`; C++ systems code lives in namespace `systems`; ISO C23 systems code lives in `src/c/systems` with

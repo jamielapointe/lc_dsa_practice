@@ -1,0 +1,10 @@
+--  Validation configuration pragmas for AUnit test harness (scalar poisoning + assertions)
+pragma Ada_2022;
+pragma Initialize_Scalars;
+pragma Assertion_Policy (Check);
+pragma Assertion_Policy
+  (Post           => Ignore,
+   Contract_Cases => Ignore,
+   Loop_Invariant => Ignore,
+   Ghost          => Ignore);
+pragma Overflow_Mode (General => Strict, Assertions => Eliminated);

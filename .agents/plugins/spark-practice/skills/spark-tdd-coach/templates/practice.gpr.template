@@ -1,0 +1,92 @@
+--  Reference GPRbuild / GNATprove Project Template for spark-practice Katas
+--  Generated exercises live inside gitignored .agents/scratch/spark_practice/<slug>/
+--  and build with the workspace Alire GNAT FSF 16 / GNATprove >= 16.2.0 toolchain.
+
+project Practice is
+
+   type Track_Mode_Type is ("executable", "static_lib");
+   Practice_Mode : Track_Mode_Type := external ("SPARK_PRACTICE_MODE", "executable");
+
+   for Languages use ({{LANGUAGES}});
+   for Source_Dirs use ("src", "tests");
+   for Object_Dir use "obj/" & Practice_Mode;
+   for Create_Missing_Dirs use "True";
+
+   case Practice_Mode is
+      when "executable" =>
+         for Exec_Dir use "bin";
+         for Main use ("{{TEST_RUNNER_MAIN}}");
+      when "static_lib" =>
+         for Source_Dirs use ("src");
+         for Library_Name use "{{LIBRARY_NAME}}";
+         for Library_Kind use "static";
+         for Library_Dir use "lib";
+         for Library_Ali_Dir use "lib";
+         for Library_Interface use ("{{PACKAGE_NAME}}");
+         for Library_Auto_Init use "True";
+   end case;
+
+   package Compiler is
+      for Local_Configuration_Pragmas use "gnat_practice.adc";
+
+      for Default_Switches ("Ada") use
+        ("-gnat2022",
+         "-gnatW8",
+         "-gnatwa",
+         "-gnatwe",
+         "-gnatw.X",
+         "-gnatVa",
+         "-gnata",
+         "-gnato11",
+         "-ffp-contract=off",
+         "-gnaty3aAbBcefhiIklnOprStux",
+         "-gnatyM100",
+         "-fstack-usage",
+         "-Wstack-usage=4096",
+         "-fcallgraph-info=su,da",
+         "-gnatR2jms",
+         "-fPIC");
+
+      for Default_Switches ("C") use
+        ("-std=c23",
+         "-O2",
+         "-g",
+         "-fPIC",
+         "-ffp-contract=off",
+         "-Wall",
+         "-Wextra",
+         "-Wpedantic",
+         "-Werror",
+         "-Wstrict-prototypes",
+         "-Wmissing-prototypes",
+         "-Wmissing-declarations",
+         "-Wconversion",
+         "-Wsign-conversion",
+         "-Wdouble-promotion",
+         "-Wshadow",
+         "-Wvla",
+         "-ftrivial-auto-var-init=zero");
+   end Compiler;
+
+   package Binder is
+      for Switches ("Ada") use ("-Es");
+   end Binder;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--mode=all",
+         "--level=2",
+         "--prover=cvc5,z3,altergo",
+         "--checks-as-errors=on",
+         "--proof-warnings=on",
+         "--warnings=error",
+         "--report=all",
+         "-j0");
+   end Prove;
+
+   package Format is
+      for Width ("Ada") use "100";
+      for Indentation ("Ada") use "3";
+   end Format;
+
+end Practice;

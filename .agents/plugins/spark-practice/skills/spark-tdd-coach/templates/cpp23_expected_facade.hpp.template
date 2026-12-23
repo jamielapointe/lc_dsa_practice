@@ -1,0 +1,62 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+
+#include "{{C_SYMBOL_PREFIX}}_bridge.h"
+
+namespace spark_practice::{{NAMESPACE_SLUG}} {
+
+inline constexpr size_t kDofCount = {{UPPER_PREFIX}}_DOF_COUNT;
+using TorqueVector = std::array<float, kDofCount>;
+
+enum class GateError : int32_t {
+  kNotActive = {{UPPER_PREFIX}}_STATUS_ERR_NOT_ACTIVE,
+  kStaleCommand = {{UPPER_PREFIX}}_STATUS_ERR_STALE_CMD,
+  kInvalidScalar = {{UPPER_PREFIX}}_STATUS_ERR_INVALID_SCALAR,
+  kLimitExceeded = {{UPPER_PREFIX}}_STATUS_ERR_LIMIT_EXCEEDED,
+  kNullPointer = {{UPPER_PREFIX}}_STATUS_ERR_NULL_PTR,
+  kNotImplemented = {{UPPER_PREFIX}}_STATUS_ERR_NOT_IMPLEMENTED,
+};
+
+// Zero-heap, -fno-exceptions -fno-rtti C++23 RAII facade over Gold-proved SPARK
+class SafetyGateFacade final {
+ public:
+  explicit SafetyGateFacade(TorqueVector max_abs_nm) noexcept {
+    for (size_t i = 0UZ; i < kDofCount; ++i) {
+      envelope_.max_abs_nm[i] = max_abs_nm[i];
+    }
+    envelope_.state = {{UPPER_PREFIX}}_STATE_ACTIVE;
+  }
+
+  SafetyGateFacade(const SafetyGateFacade&) = delete;
+  SafetyGateFacade& operator=(const SafetyGateFacade&) = delete;
+  SafetyGateFacade(SafetyGateFacade&&) noexcept = default;
+  SafetyGateFacade& operator=(SafetyGateFacade&&) noexcept = default;
+  ~SafetyGateFacade() = default;
+
+  // Never calls throwing std::expected::value(); safe under -fno-exceptions.
+  [[nodiscard]] std::expected<TorqueVector, GateError> Evaluate(
+      uint64_t cmd_timestamp_ns, std::span<const float, kDofCount> desired_nm,
+      uint64_t now_ns) noexcept {
+    // TODO({{REQ_PREFIX}}-REQ-005): Populate {{C_SYMBOL_PREFIX}}_command,
+    // invoke {{C_SYMBOL_PREFIX}}_c23_dispatch (or SPARK export), and map
+    // {{UPPER_PREFIX}}_STATUS_OK -> TorqueVector or status -> std::unexpected.
+    (void)cmd_timestamp_ns;
+    (void)desired_nm;
+    (void)now_ns;
+    return std::unexpected(GateError::kNotImplemented);
+  }
+
+  [[nodiscard]] {{C_SYMBOL_PREFIX}}_state state() const noexcept {
+    return envelope_.state;
+  }
+
+ private:
+  {{C_SYMBOL_PREFIX}}_envelope envelope_{};
+};
+
+}  // namespace spark_practice::{{NAMESPACE_SLUG}}
