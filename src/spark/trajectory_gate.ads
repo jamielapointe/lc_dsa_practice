@@ -3,7 +3,7 @@ with Interfaces;   use Interfaces;
 with Interfaces.C; use Interfaces.C;
 
 package Trajectory_Gate
-  with SPARK_Mode => On
+  with Pure, SPARK_Mode => On
 is
    Max_Speed_Mps      : constant := 40.0;
    Max_Curvature_Inv  : constant := 0.50;
@@ -33,7 +33,7 @@ is
      end record;
 
    type Controller_Context is record
-      Max_Lat_Accel : Lat_Accel_Limit := 6.0;
+      Max_Lat_Accel : C_float := 6.0;
       Latched       : Unsigned_32 := 0;
    end record
    with Convention => C, Size => 64, Object_Size => 64, Alignment => 4;
@@ -53,11 +53,15 @@ is
    with
      Global => null,
      Always_Terminates,
+     Pre    => Ctx.Max_Lat_Accel in Lat_Accel_Limit,
      Post   =>
        Status /= Traj_Err_Unimplemented
        and then Ctx.Max_Lat_Accel = Ctx'Old.Max_Lat_Accel
        and then (if Status = Traj_Ok
-                 then Ctx.Latched = 0 and then Safe_Speed = Speed
+                 then
+                   Ctx.Latched = 0
+                   and then Safe_Speed = Speed
+                   and then (Speed * Speed) * abs (Curvature) <= Ctx.Max_Lat_Accel
                  else Ctx.Latched /= 0 and then Safe_Speed = 0.0);
 
    procedure Spark_Eval_Waypoint
@@ -74,5 +78,15 @@ is
      Potentially_Invalid => (Ctx, Wp),
      Global              => null,
      Always_Terminates,
-     Post                => Status /= Traj_Err_Unimplemented;
+     Post                =>
+       Status /= Traj_Err_Unimplemented
+       and then Ctx'Valid_Scalars
+       and then (if Status = Traj_Ok
+                 then
+                   Ctx.Latched = 0
+                   and then Ctx.Max_Lat_Accel in Lat_Accel_Limit
+                   and then Wp'Valid_Scalars
+                   and then Safe_Speed in Speed_Scalar
+                   and then Safe_Speed = Wp.Target_Speed_Mps
+                 else Ctx.Latched /= 0 and then Safe_Speed = 0.0);
 end Trajectory_Gate;

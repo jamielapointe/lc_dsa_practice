@@ -4,7 +4,7 @@ package body Uart0_Mmio
   with SPARK_Mode => On
 is
 
-   procedure Uart0_Init (Baud_Divisor : Unsigned_32) is
+   procedure Uart0_Init (Baud_Divisor : Baud_Divisor_Range) is
    begin
       CR_Reg :=
         (Enable     => False,
@@ -27,10 +27,11 @@ is
          Sps      => False,
          Reserved => 0);
 
+      --  Keep Rx_En disabled while DR_Reg is modeled strictly Tx-only (Async_Writers => False).
       CR_Reg :=
         (Enable     => True,
          Tx_En      => True,
-         Rx_En      => True,
+         Rx_En      => False,
          Reserved_1 => 0,
          Loopback   => False,
          Reserved_2 => 0);
@@ -42,13 +43,13 @@ is
       for Spin in 1 .. Max_Tx_Poll_Spins loop
          Current_Status := SR_Reg;
 
-         if Current_Status.Tx_Empty then
+         if not Current_Status.Tx_Full then
             DR_Reg := (Data => Byte, Reserved => 0);
             Timed_Out := False;
             return;
          end if;
 
-         pragma Loop_Invariant (not Current_Status.Tx_Empty);
+         pragma Loop_Invariant (Current_Status.Tx_Full);
       end loop;
 
       Timed_Out := True;

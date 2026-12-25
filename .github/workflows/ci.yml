@@ -35,6 +35,10 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
+
+      - name: Verify Pixi lockfile consistency
+        run: pixi lock --check
 
       - name: Run pre-commit hooks
         env:
@@ -73,6 +77,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Run Python test suite with coverage (>= 85% gate in pyproject.toml)
         run: pixi run cov-python
@@ -112,6 +117,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Cache compiler artifacts (ccache)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -147,6 +153,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Cache compiler artifacts (ccache)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -186,6 +193,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Cache compiler artifacts (ccache)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -223,6 +231,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Cache Cargo registry and build artifacts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -266,6 +275,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Cache Cargo registry and coverage artifacts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -315,6 +325,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Cache compiler artifacts (ccache)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -390,6 +401,7 @@ jobs:
         with:
           pixi-version: v0.86.0
           cache: true
+          locked: true
 
       - name: Install QEMU ARM64 system emulator (Linux)
         if: runner.os == 'Linux'

@@ -16,8 +16,10 @@ from hypothesis import strategies as st
 from scripts.benchmarks.bayesian_compare import (
     BestResult,
     McmcSamplingConfig,
+    PosteriorGroupChains,
     analyze_benchmark,
     analyze_hierarchical_benchmarks,
+    chain_diagnostics_triplet,
     compute_arviz_diagnostics,
     compute_hdi,
     generate_markdown_report,
@@ -26,6 +28,7 @@ from scripts.benchmarks.bayesian_compare import (
     parse_google_benchmark_json,
     promote_to_baseline,
     results_to_dataframe,
+    summarize_posterior_chains,
     summarize_samples_dataframe,
 )
 from scripts.benchmarks.bayesian_compare import (
@@ -427,6 +430,63 @@ class TestBayesianBEST:
             encoding="utf-8",
         )
         assert promote_to_baseline(latest_dir, baseline_dir, force=False) is False
+
+    def test_stuck_constant_and_nan_chains_fail_closed(self) -> None:
+        """Asserts stuck constant and NaN posterior chains return NON_CONVERGED_INVALID."""
+        const_chains = PosteriorGroupChains(
+            mu_log_base=np.full((4, 500), 4.6, dtype=np.float64),
+            mu_log_cand=np.full((4, 500), 4.4, dtype=np.float64),
+            sigma_log_base=np.full((4, 500), 0.1, dtype=np.float64),
+            sigma_log_cand=np.full((4, 500), 0.1, dtype=np.float64),
+            divergences=0,
+        )
+        const_res = summarize_posterior_chains(const_chains, rope_fraction=0.02)
+        assert const_res.verdict == "NON_CONVERGED_INVALID"
+        assert const_res.converged is False
+        assert const_res.decision_valid is False
+        assert math.isnan(const_res.rhat)
+        assert const_res.p_inconclusive == pytest.approx(1.0)
+
+        nan_chains = PosteriorGroupChains(
+            mu_log_base=np.full((4, 500), np.nan, dtype=np.float64),
+            mu_log_cand=np.full((4, 500), np.nan, dtype=np.float64),
+            sigma_log_base=np.full((4, 500), 0.1, dtype=np.float64),
+            sigma_log_cand=np.full((4, 500), 0.1, dtype=np.float64),
+            divergences=0,
+        )
+        rhat_nan, ess_b_nan, ess_t_nan = chain_diagnostics_triplet(
+            nan_chains.mu_log_base
+        )
+        assert math.isnan(rhat_nan)
+        assert ess_b_nan == pytest.approx(0.0)
+        assert ess_t_nan == pytest.approx(0.0)
+
+        nan_res = summarize_posterior_chains(nan_chains, rope_fraction=0.02)
+        assert nan_res.verdict == "NON_CONVERGED_INVALID"
+        assert nan_res.converged is False
+        assert nan_res.decision_valid is False
+        assert math.isnan(nan_res.rhat)
+        assert nan_res.ess_bulk == pytest.approx(0.0)
+        assert nan_res.ess_tail == pytest.approx(0.0)
+        assert nan_res.p_inconclusive == pytest.approx(1.0)
+
+        # Asymmetric chain: delta_rel & cand are well-mixed (finite diag_delta.rhat ~ 1.0)
+        # while mu_log_base is stuck constant (rhat_b = NaN). Previously max(1.0, NaN, 1.0)
+        # returned 1.0 and falsely promoted; must fail closed as NON_CONVERGED_INVALID.
+        rng = np.random.default_rng(1234)
+        asymmetric_chains = PosteriorGroupChains(
+            mu_log_base=np.full((4, 500), 4.6, dtype=np.float64),
+            mu_log_cand=rng.normal(4.4, 0.05, size=(4, 500)),
+            sigma_log_base=np.full((4, 500), 0.1, dtype=np.float64),
+            sigma_log_cand=np.full((4, 500), 0.1, dtype=np.float64),
+            divergences=0,
+        )
+        asym_res = summarize_posterior_chains(asymmetric_chains, rope_fraction=0.02)
+        assert asym_res.verdict == "NON_CONVERGED_INVALID"
+        assert asym_res.converged is False
+        assert asym_res.decision_valid is False
+        assert math.isnan(asym_res.rhat)
+        assert asym_res.p_inconclusive == pytest.approx(1.0)
 
 
 @pytest.mark.unit

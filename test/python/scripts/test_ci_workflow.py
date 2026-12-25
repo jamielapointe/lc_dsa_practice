@@ -590,10 +590,23 @@ class TestContinuousIntegrationWorkflow:
             for step in _get_steps(jobs["lint-and-hygiene"], "lint-and-hygiene")
             if "run" in step
         }
+        assert lint_steps.get("Verify Pixi lockfile consistency") == "pixi lock --check"
         assert (
             lint_steps.get("Run Python and Cargo dependency and vulnerability audit")
             == "pixi run audit"
         )
+
+        for job_id, job in jobs.items():
+            for step in _get_steps(job, job_id):
+                uses = step.get("uses")
+                if isinstance(uses, str) and uses.startswith("prefix-dev/setup-pixi@"):
+                    with_cfg = _as_str_dict(
+                        step.get("with"),
+                        f"jobs.{job_id} setup-pixi with",
+                    )
+                    assert with_cfg.get("locked") is True, (
+                        f"jobs.{job_id} setup-pixi must set locked: true"
+                    )
 
         cpp_steps = {
             str(step.get("name")): str(step.get("run", "")).strip()

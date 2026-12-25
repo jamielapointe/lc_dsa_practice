@@ -34,7 +34,10 @@ is
        Status /= Latch_Err_Unimplemented
        and then (Latch.Torque_Perm = (Latch.Mode = Mode_Active))
        and then (if Latch'Old.Mode = Mode_Fault_Estop
-                 then Latch.Mode = Mode_Fault_Estop and then not Latch.Torque_Perm
+                 then
+                   Latch.Mode = Mode_Fault_Estop
+                   and then not Latch.Torque_Perm
+                   and then Status = Latch_Err_Invalid_Transition
                  elsif Event = Ev_Fault_Trip
                  then
                    Latch
@@ -66,5 +69,25 @@ is
    with
      Global  => (In_Out => Global_Latch),
      Depends => (Global_Latch => (Global_Latch, Event), Status => (Global_Latch, Event)),
-     Always_Terminates;
+     Always_Terminates,
+     Post    =>
+       Status /= Latch_Err_Unimplemented
+       and then (Global_Latch.Torque_Perm = (Global_Latch.Mode = Mode_Active))
+       and then (if Global_Latch'Old.Mode = Mode_Fault_Estop
+                 then
+                   Global_Latch.Mode = Mode_Fault_Estop
+                   and then not Global_Latch.Torque_Perm
+                   and then Status = Latch_Err_Invalid_Transition
+                 elsif Event = Ev_Fault_Trip
+                 then
+                   Global_Latch
+                   = (Global_Latch'Old
+                      with delta
+                        Mode        => Mode_Fault_Estop,
+                        Fault_Count =>
+                          (if Global_Latch'Old.Fault_Count < Max_Fault_Count
+                           then Global_Latch'Old.Fault_Count + 1
+                           else Max_Fault_Count),
+                        Torque_Perm => False)
+                   and then Status = Latch_Ok);
 end Estop_State_Latch;

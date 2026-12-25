@@ -84,6 +84,19 @@ package body Test_Abi_Safety_Gate is
       Assert (Status = Abi_Err_Stale_Cmd and then Env.Fault_Latch /= 0, "Stale cmd trips latch");
       Spark_Intercept_Actuation (Env, Fresh, 7_500_000, Safe_Out, Status);
       Assert (Status = Abi_Err_Fault_Latched, "Latched envelope rejects fresh commands");
+
+      --  Out-of-range unconstrained C_float envelope wire fields must fail closed and latch
+      declare
+         Bad_Env : Safety_Envelope := (Max_Steer => 99.0, Max_Accel => 4.0, others => 0);
+      begin
+         Spark_Intercept_Actuation (Bad_Env, Fresh, 7_500_000, Safe_Out, Status);
+         Assert
+           (Status = Abi_Err_Envelope_Limit
+            and then Bad_Env.Fault_Latch /= 0
+            and then Safe_Out.Steer_Rad = 0.0
+            and then Safe_Out.Accel_Mps2 = 0.0,
+            "Out-of-range Safety_Envelope.Max_Steer must reject and latch");
+      end;
    end Test_Tier4_Stale_And_Envelope_Latch;
 
 end Test_Abi_Safety_Gate;

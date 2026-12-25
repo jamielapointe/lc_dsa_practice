@@ -3,7 +3,7 @@ with Interfaces;   use Interfaces;
 with Interfaces.C; use Interfaces.C;
 
 package Abi_Safety_Gate
-  with SPARK_Mode => On
+  with Pure, SPARK_Mode => On
 is
    Max_Cmd_Age_Ns : constant Unsigned_64 := 5_000_000;
    Max_Steer_Rad  : constant := 0.70;
@@ -49,8 +49,8 @@ is
      end record;
 
    type Safety_Envelope is record
-      Max_Steer   : Pos_Steer_Lim := 0.50;
-      Max_Accel   : Pos_Accel_Lim := 4.0;
+      Max_Steer   : C_float := 0.50;
+      Max_Accel   : C_float := 4.0;
       Fault_Latch : Unsigned_32 := 0;
       Reserved    : Unsigned_32 := 0;
    end record
@@ -76,6 +76,7 @@ is
    with
      Global => null,
      Always_Terminates,
+     Pre    => Env.Max_Steer in Pos_Steer_Lim and then Env.Max_Accel in Pos_Accel_Lim,
      Post   =>
        Status /= Abi_Err_Unimplemented
        and then Env.Max_Steer = Env'Old.Max_Steer
@@ -104,5 +105,20 @@ is
      Potentially_Invalid => (Env, Cmd_In),
      Global              => null,
      Always_Terminates,
-     Post                => Status /= Abi_Err_Unimplemented;
+     Post                =>
+       Status /= Abi_Err_Unimplemented
+       and then Env'Valid_Scalars
+       and then (if Status = Abi_Ok
+                 then
+                   Env.Fault_Latch = 0
+                   and then Env.Max_Steer in Pos_Steer_Lim
+                   and then Env.Max_Accel in Pos_Accel_Lim
+                   and then Safe_Out.Steer_Rad in Safe_Steer_Rad
+                   and then Safe_Out.Accel_Mps2 in Safe_Accel_Mps2
+                   and then abs (Safe_Out.Steer_Rad) <= Env.Max_Steer
+                   and then abs (Safe_Out.Accel_Mps2) <= Env.Max_Accel
+                 else
+                   Env.Fault_Latch /= 0
+                   and then Safe_Out.Steer_Rad = 0.0
+                   and then Safe_Out.Accel_Mps2 = 0.0);
 end Abi_Safety_Gate;

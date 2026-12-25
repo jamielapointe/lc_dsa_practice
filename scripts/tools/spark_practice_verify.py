@@ -3,7 +3,6 @@
 import datetime
 import json
 import os
-import re
 import shutil
 import subprocess
 from dataclasses import dataclass, replace
@@ -26,29 +25,25 @@ from scripts.tools.spark_practice_models import (
 )
 
 
-_SPARK_ON_RE = re.compile(
-    r"\bSPARK_Mode\s*=>\s*On\b|\bpragma\s+SPARK_Mode\s*\(\s*On\s*\)"
-)
-_SPARK_OFF_RE = re.compile(
-    r"\bSPARK_Mode\s*=>\s*Off\b|\bpragma\s+SPARK_Mode\s*\(\s*Off\s*\)"
-)
-_ANNOTATE_RE = re.compile(
-    r"pragma\s+Annotate\s*\(\s*GNATprove\b(.*?)\)\s*;",
-    re.DOTALL,
-)
-_ASSUME_RE = re.compile(
-    r"\bpragma\s+Assume\s*\(",
-    re.IGNORECASE,
-)
-_GHOST_SYMBOL_RE = re.compile(r"_*___ghost_[A-Za-z0-9_]*")
-_SARIF_UNPROVED_TOKENS: tuple[str, ...] = (
-    "might fail",
-    "might not be",
+_SARIF_UNPROVED_STATUSES: frozenset[str] = frozenset({
     "unproved",
-    "not proved",
-    "cannot prove",
-    "check failed",
-)
+    "fail",
+    "failed",
+    "not_proved",
+    "unknown",
+    "timeout",
+})
+_SARIF_UNPROVED_SEVERITIES: frozenset[str] = frozenset({
+    "high",
+    "medium",
+    "low",
+    "error",
+})
+_ALLOWED_IMPORT_SKIPPED_ENTITIES: frozenset[str] = frozenset({
+    "Crc_C23_Binding",
+    "Crc_C23_Binding.Compute_Crc32c",
+})
+_MIN_TOTAL_TABLE_COLS = 4
 
 REQUIRED_EXERCISE_FILES: tuple[str, ...] = (
     "SPEC.md",
@@ -58,7 +53,6 @@ REQUIRED_EXERCISE_FILES: tuple[str, ...] = (
 )
 
 DEFAULT_SUBPROCESS_TIMEOUT_SEC: float = 180.0
-_MIN_INTENTIONAL_ANNOTATE_COMMAS = 3
 _SIGNAL_EXIT_FLOOR = 128
 
 
@@ -237,13 +231,17 @@ def detect_exercise_track(exercise_dir: Path) -> TrackName:
 
 
 def check_exercise_hygiene(exercise_dir: Path) -> StepResult:
-    """Validate required files, Ada 2022 headers, SPARK_Mode, and Annotate hygiene.
+    """Validate required scaffold files and explicit Ada 2022 headers.
+
+    Waiver, ``SPARK_Mode``, and proof-check auditing is performed structurally
+    against GNATprove's SARIF JSON and ``gnatprove.out`` artifacts rather than
+    via custom regex scanning of Ada source text.
 
     Args:
         exercise_dir: Directory containing the scaffolded exercise.
 
     Returns:
-        ``StepResult`` summarizing file and contract hygiene checks.
+        ``StepResult`` summarizing file and Ada 2022 header hygiene checks.
     """
     issues: list[str] = [
         f"Missing required file: {rel}"
@@ -261,25 +259,6 @@ def check_exercise_hygiene(exercise_dir: Path) -> StepResult:
         text = ada_file.read_text(encoding="utf-8")
         if "pragma Ada_2022;" not in text:
             issues.append(f"{rel}: Missing explicit 'pragma Ada_2022;'.")
-        has_on = bool(_SPARK_ON_RE.search(text))
-        has_off = bool(_SPARK_OFF_RE.search(text))
-        if not has_on and not has_off:
-            issues.append(f"{rel}: Missing explicit SPARK_Mode declaration.")
-        if ada_file.suffix == ".ads" and has_off:
-            issues.append(
-                f"{rel}: Package specification (.ads) must keep SPARK_Mode => On."
-            )
-        for match in _ANNOTATE_RE.finditer(text):
-            body = match.group(1)
-            if "False_Positive" in body or (
-                "Intentional" in body
-                and body.count(",") < _MIN_INTENTIONAL_ANNOTATE_COMMAS
-            ):
-                issues.append(
-                    f"{rel}: Unjustified 'pragma Annotate (GNATprove, ...)' detected."
-                )
-        if _ASSUME_RE.search(text) is not None:
-            issues.append(f"{rel}: Forbidden unproven 'pragma Assume (...)' detected.")
 
     if issues:
         return StepResult(
@@ -297,7 +276,7 @@ def check_exercise_hygiene(exercise_dir: Path) -> StepResult:
         command=(),
         summary=(
             f"Verified {len(ads_files)} spec(s) and {len(adb_files)} body/bodies "
-            "with clean Ada 2022 & SPARK_Mode hygiene."
+            "with clean Ada 2022 scaffold hygiene."
         ),
     )
 
@@ -421,24 +400,29 @@ def check_ghost_stripping(
     *,
     env: dict[str, str] | None = None,
 ) -> StepResult:
-    """Inspect compiled ``.o``/``.a`` artifacts via ``nm`` for leaked ``_*___ghost_*`` symbols.
+    """Inspect compiled ``.o``/``.a`` artifacts via ``nm``/``llvm-nm`` for ``___ghost_`` symbols.
 
     Args:
         exercise_dir: Exercise directory containing ``obj/`` and/or ``lib/`` outputs.
-        env: Optional subprocess environment mapping for locating ``nm``.
+        env: Optional subprocess environment mapping for locating ``nm`` or ``llvm-nm``.
 
     Returns:
         ``StepResult`` confirming zero residual static ghost symbols in binaries.
     """
     search_path = env.get("PATH") if env is not None else None
-    nm_bin = shutil.which("nm", path=search_path) or shutil.which("nm")
+    nm_bin = (
+        shutil.which("nm", path=search_path)
+        or shutil.which("llvm-nm", path=search_path)
+        or shutil.which("nm")
+        or shutil.which("llvm-nm")
+    )
     if nm_bin is None:
         return StepResult(
             name="ghost_stripping",
             passed=False,
             returncode=1,
             command=(),
-            summary="Cannot verify ghost stripping: 'nm' executable not found on PATH.",
+            summary="Cannot verify ghost stripping: neither 'nm' nor 'llvm-nm' found on PATH.",
         )
 
     artifacts: list[Path] = []
@@ -461,10 +445,11 @@ def check_ghost_stripping(
             continue
         rel = art.relative_to(exercise_dir).as_posix()
         for raw_line in proc.stdout.splitlines():
-            leaked.update(
-                f"{rel}:{sym_match.group(0)}"
-                for sym_match in _GHOST_SYMBOL_RE.finditer(raw_line)
-            )
+            if "___ghost_" not in raw_line:
+                continue
+            tokens = raw_line.strip().split()
+            symbol = tokens[-1] if tokens else raw_line.strip()
+            leaked.add(f"{rel}:{symbol}")
 
     sorted_leaks = sorted(leaked)
     if sorted_leaks:
@@ -482,7 +467,7 @@ def check_ghost_stripping(
         returncode=0,
         command=(nm_bin,),
         summary=(
-            f"Verified 0 leaked _*___ghost_* symbols across {len(artifacts)} compiled artifact(s)."
+            f"Verified 0 leaked ___ghost_ symbols across {len(artifacts)} compiled artifact(s)."
         ),
     )
 
@@ -562,6 +547,15 @@ def _compile_spark_lib(
     )
 
 
+def _strip_pct_tokens(cols: list[str]) -> list[str]:
+    """Remove parenthesized percentage annotations (e.g. ``(75%)``) from table rows.
+
+    Returns:
+        Filtered list of column tokens.
+    """
+    return [tok for tok in cols if not (tok.startswith("(") and tok.endswith(")"))]
+
+
 def parse_unproved_vcs(gnatprove_out: Path) -> tuple[bool, int]:
     """Parse ``gnatprove.out`` summary table for unproved Verification Conditions.
 
@@ -576,15 +570,132 @@ def parse_unproved_vcs(gnatprove_out: Path) -> tuple[bool, int]:
     for line in gnatprove_out.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if stripped.startswith("Total"):
-            cols = stripped.split()
+            cols = _strip_pct_tokens(stripped.split())
             if not cols:
                 return False, 0
             last_col = cols[-1]
             if last_col == ".":
                 return True, 0
-            digits = re.sub(r"[^0-9]", "", last_col)
+            digits = "".join(ch for ch in last_col if ch.isdigit())
             return True, (int(digits) if digits else 1)
     return False, 0
+
+
+def parse_gnatprove_out_violations(
+    gnatprove_out: Path,
+    *,
+    allowed_skipped_entities: frozenset[str] = _ALLOWED_IMPORT_SKIPPED_ENTITIES,
+) -> list[str]:
+    """Structurally audit ``gnatprove.out`` for waivers, ``Assume``, and skipped bodies.
+
+    Args:
+        gnatprove_out: Path to ``gnatprove.out`` report emitted by ``gnatprove``.
+        allowed_skipped_entities: Intentional C-import entities whose body may be
+            ``SPARK_Mode => Off`` (Module 10 ``Crc_C23_Binding``).
+
+    Returns:
+        List of violation descriptions (empty when clean).
+    """
+    if not gnatprove_out.is_file():
+        return []
+
+    violations: list[str] = []
+    for raw_line in gnatprove_out.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith("Total"):
+            cols = _strip_pct_tokens(stripped.split())
+            if len(cols) >= _MIN_TOTAL_TABLE_COLS and cols[-2] != ".":
+                violations.append(
+                    f"Justified check count is non-zero in gnatprove.out Total row ({cols[-2]})."
+                )
+        elif "Justified check messages:" in stripped:
+            violations.append(
+                "Unallowed pragma Annotate justified check reported in gnatprove.out."
+            )
+        elif "pragma Assume statements:" in stripped:
+            violations.append(
+                "Forbidden pragma Assume reported by GNATprove in gnatprove.out."
+            )
+        elif " skipped; " in stripped:
+            entity_part, reason = stripped.split(" skipped; ", 1)
+            entity = entity_part.split(" at ", 1)[0].strip()
+            if not (
+                entity in allowed_skipped_entities
+                and reason.strip() == "body is SPARK_Mode => Off"
+            ):
+                violations.append(
+                    f"Unexpected skipped SPARK entity in gnatprove.out: {stripped}"
+                )
+    return violations
+
+
+def _classify_sarif_result(res: dict[str, object]) -> tuple[int, int]:
+    """Classify one GNATprove SARIF result entry using structured JSON fields only.
+
+    Inspects ``kind``, ``level``, ``ruleId``, ``properties``, and ``suppressions``
+    without scraping diagnostic message strings.
+
+    Args:
+        res: Single SARIF v2.1.0 ``runs[].results[]`` object.
+
+    Returns:
+        Tuple ``(unproved_delta, warning_delta)``.
+    """
+    kind = str(res.get("kind", "")).strip().lower()
+    level = str(res.get("level", "")).strip().lower()
+    rule_id = str(res.get("ruleId", "")).strip().upper()
+    props_obj = res.get("properties")
+    props: dict[str, object] = (
+        cast("dict[str, object]", props_obj) if isinstance(props_obj, dict) else {}
+    )
+
+    suppressions_obj = res.get("suppressions")
+    supp_dicts: list[dict[str, object]] = (
+        [
+            cast("dict[str, object]", item)
+            for item in cast("list[object]", suppressions_obj)
+            if isinstance(item, dict)
+        ]
+        if isinstance(suppressions_obj, list)
+        else []
+    )
+    has_rejected = any(
+        str(s.get("status", "")).strip().lower() == "rejected" for s in supp_dicts
+    )
+    has_waiver = any(
+        bool(s.get("justification"))
+        or str(s.get("kind", "")).strip().lower() == "insource"
+        for s in supp_dicts
+    )
+    if (
+        supp_dicts
+        and not has_rejected
+        and not has_waiver
+        and level == "warning"
+        and not rule_id.startswith("VC_")
+    ):
+        return 0, 0
+
+    prop_status = (
+        str(props.get("status", props.get("check_status", ""))).strip().lower()
+    )
+    prop_severity = str(props.get("severity", "")).strip().lower()
+    prop_justified = bool(props.get("justified"))
+    prop_unproved = (
+        prop_status in _SARIF_UNPROVED_STATUSES
+        or prop_severity in _SARIF_UNPROVED_SEVERITIES
+    )
+
+    if has_waiver or prop_justified:
+        return 1, 0
+    if kind == "pass" and level in {"", "none", "note"} and not prop_unproved:
+        return 0, 0
+    is_vc_or_open_failure = (
+        rule_id.startswith("VC_") and level in {"", "none", "warning"}
+    ) or (kind == "open" and level in {"", "none"})
+    if level == "error" or kind == "fail" or prop_unproved or is_vc_or_open_failure:
+        return 1, 0
+    return (0, 1) if (level == "warning" or kind == "open") else (0, 0)
 
 
 def parse_sarif_unproved_vcs(sarif_path: Path) -> tuple[bool, int, int]:
@@ -621,24 +732,11 @@ def parse_sarif_unproved_vcs(sarif_path: Path) -> tuple[bool, int, int]:
         for res_entry in cast("list[object]", results):
             if not isinstance(res_entry, dict):
                 continue
-            res = cast("dict[str, object]", res_entry)
-            suppressions = res.get("suppressions")
-            if isinstance(suppressions, list) and suppressions:
-                continue
-            level = str(res.get("level", "")).strip().lower()
-            msg_obj = res.get("message")
-            msg_text = (
-                str(cast("dict[str, object]", msg_obj).get("text", ""))
-                if isinstance(msg_obj, dict)
-                else str(msg_obj or "")
-            ).lower()
-            if level == "error" or (
-                level == "warning"
-                and any(tok in msg_text for tok in _SARIF_UNPROVED_TOKENS)
-            ):
-                unproved += 1
-            elif level == "warning":
-                warnings += 1
+            u_delta, w_delta = _classify_sarif_result(
+                cast("dict[str, object]", res_entry)
+            )
+            unproved += u_delta
+            warnings += w_delta
     return True, unproved, warnings
 
 
@@ -675,32 +773,33 @@ def _run_gnatprove(
     ]
     proc = _run_cmd(cmd, cwd=repo_root, env=env)
     gp_dir = exercise_dir / "obj" / "Check" / "lib" / "gnatprove"
-    report_file = gp_dir / "gnatprove.out"
-    sarif_file = gp_dir / "gnatprove.sarif"
-    found_summary, out_unproved = parse_unproved_vcs(report_file)
-    found_sarif, sarif_unproved, sarif_warnings = parse_sarif_unproved_vcs(sarif_file)
+    found_summary, out_unproved = parse_unproved_vcs(gp_dir / "gnatprove.out")
+    found_sarif, sarif_unproved, sarif_warnings = parse_sarif_unproved_vcs(
+        gp_dir / "gnatprove.sarif"
+    )
+    out_violations = parse_gnatprove_out_violations(gp_dir / "gnatprove.out")
     unproved = max(out_unproved, sarif_unproved)
-    diag = _combine_output(proc)
-    has_unproved_msg = "might fail" in diag or "unproved" in diag.lower()
+    diag = "\n".join(part for part in (_combine_output(proc), *out_violations) if part)
     passed = (
         proc.returncode == 0
         and (found_summary or found_sarif)
         and unproved == 0
         and sarif_warnings == 0
-        and not has_unproved_msg
+        and not out_violations
     )
     if (
         not passed
         and unproved == 0
-        and (proc.returncode != 0 or sarif_warnings > 0 or has_unproved_msg)
+        and (proc.returncode != 0 or sarif_warnings > 0 or bool(out_violations))
     ):
-        unproved = 1
+        unproved = max(1, len(out_violations))
     summary = (
         f"gnatprove --level={level} proved 100% of Silver/Gold VCs (0 unproved, SARIF+out verified)."
         if passed
         else (
             f"gnatprove --level={level} failed "
-            f"({unproved} unproved VC(s), {sarif_warnings} proof warning(s))."
+            f"({unproved} unproved/waived check(s), {sarif_warnings} proof warning(s), "
+            f"{len(out_violations)} audit violation(s))."
         )
     )
     return (

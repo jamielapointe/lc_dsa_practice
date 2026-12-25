@@ -80,6 +80,17 @@ package body Test_Trajectory_Gate is
          Safe_Speed,
          Status);
       Assert (Status = Traj_Err_Non_Finite and then Ctx.Latched /= 0, "NaN waypoint latched");
+
+      --  Out-of-range unconstrained C_float Controller_Context.Max_Lat_Accel must fail closed
+      declare
+         Bad_Ctx : Controller_Context := (Max_Lat_Accel => 99.0, Latched => 0);
+      begin
+         Spark_Eval_Waypoint
+           (Bad_Ctx, (Target_Speed_Mps => 5.0, Curvature_Inv_M => 0.0), Safe_Speed, Status);
+         Assert
+           (Status = Traj_Err_Lateral_Accel and then Bad_Ctx.Latched /= 0 and then Safe_Speed = 0.0,
+            "Out-of-range Controller_Context.Max_Lat_Accel must reject and latch");
+      end;
    end Test_Tier4_Nan_Waypoint_Latch;
 
 end Test_Trajectory_Gate;
