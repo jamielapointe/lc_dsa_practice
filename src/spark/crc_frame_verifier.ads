@@ -4,7 +4,7 @@ with Interfaces;      use Interfaces;
 with Interfaces.C;    use Interfaces.C;
 
 package Crc_Frame_Verifier
-  with SPARK_Mode => On
+  with Pure, SPARK_Mode => On
 is
    Frame_Magic : constant Unsigned_32 := 16#4145_4753#; --  ASCII "AEGS"
 

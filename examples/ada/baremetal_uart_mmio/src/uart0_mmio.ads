@@ -24,11 +24,13 @@ is
    FBRD_Reg  : Unsigned_32 renames Pl011_Registers.FBRD_Reg;
    LCR_H_Reg : Uart_Line_Ctrl_Reg renames Pl011_Registers.LCR_H_Reg;
 
-   procedure Uart0_Init (Baud_Divisor : Unsigned_32)
+   --  PL011 UARTIBRD is a 16-bit hardware divisor (1 .. 65_535); 13 = 115_200 baud @ 24 MHz.
+   subtype Baud_Divisor_Range is Unsigned_32 range 1 .. 65_535;
+
+   procedure Uart0_Init (Baud_Divisor : Baud_Divisor_Range)
    with
      Global  => (Output => (CR_Reg, BAUD_Reg, FBRD_Reg, LCR_H_Reg)),
      Depends => ((CR_Reg, FBRD_Reg, LCR_H_Reg) => null, BAUD_Reg => Baud_Divisor),
-     Pre     => Baud_Divisor > 0,
      Always_Terminates;
 
    Max_Tx_Poll_Spins : constant Positive := 10_000;

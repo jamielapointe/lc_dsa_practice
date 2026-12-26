@@ -65,6 +65,13 @@ is
          return;
       end if;
 
+      if Env.Max_Steer not in Pos_Steer_Lim or else Env.Max_Accel not in Pos_Accel_Lim then
+         Env.Fault_Latch := 1;
+         Safe_Out := (Steer_Rad => 0.0, Accel_Mps2 => 0.0);
+         Status := Abi_Err_Envelope_Limit;
+         return;
+      end if;
+
       if not Cmd_In'Valid_Scalars then
          Env.Fault_Latch := 1;
          Safe_Out := (Steer_Rad => 0.0, Accel_Mps2 => 0.0);

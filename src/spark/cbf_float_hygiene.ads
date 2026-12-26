@@ -9,7 +9,7 @@ with Interfaces; use Interfaces;
 --  enforcement preventing binary64 ULP absorption near h(x) = 0.
 
 package Cbf_Float_Hygiene
-  with SPARK_Mode => On
+  with Pure, SPARK_Mode => On
 is
    Max_Distance_M    : constant := 10_000.0;
    Max_Speed_Mps     : constant := 200.0;
@@ -133,5 +133,9 @@ is
                    and then Decision.Applied_Torque = Raw_Sample.U_Backup
                    and then Decision.Certified_Margin >= 0.0
                  elsif Decision.Status in Cbf_Reject_Non_Finite | Cbf_Reject_Out_Of_Bounds
-                 then Decision.Applied_Torque = 0.0 and then Decision.Certified_Margin = 0.0);
+                 then Decision.Applied_Torque = 0.0 and then Decision.Certified_Margin = 0.0
+                 else
+                   Raw_Sample'Valid_Scalars
+                   and then Decision.Applied_Torque = Raw_Sample.U_Backup
+                   and then Decision.Certified_Margin < 0.0);
 end Cbf_Float_Hygiene;

@@ -18,7 +18,7 @@ procedure Baremetal_Uart_Demo with SPARK_Mode => On, No_Return, Program_Exit => 
    Hsm       : Simplex_Hsm_State;
    Timed_Out : Boolean;
 begin
-   Uart0_Mmio.Uart0_Init (Baud_Divisor => 115_200);
+   Uart0_Mmio.Uart0_Init (Baud_Divisor => 13);
 
    Uart0_Mmio.Uart0_Puts
      (Str       => "[SPARK_MMIO] Booting bare-metal ARM64 PL011 safety kata" & ASCII.LF,

@@ -41,6 +41,7 @@ from scripts.tools.spark_practice_verify import (
     detect_exercise_track,
     evaluate_test_run,
     make_completed_process,
+    parse_gnatprove_out_violations,
     parse_sarif_unproved_vcs,
     parse_unproved_vcs,
     resolve_exercise_dir,
@@ -785,8 +786,8 @@ def test_scaffolded_gpr_adc_and_alire_invariants(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_hygiene_checks_reject_illegal_spark_mode_and_waivers(tmp_path: Path) -> None:
-    """Verify contract hygiene checks reject SPARK_Mode => Off specs and waivers."""
+def test_hygiene_checks_reject_missing_files_and_ada2022_header(tmp_path: Path) -> None:
+    """Verify scaffold hygiene checks reject missing files and missing pragma Ada_2022."""
     mod01 = resolve_curriculum_module("01")
     ex_dir = scaffold_module(mod01, output_dir=tmp_path)
     assert detect_exercise_track(ex_dir) == "spark"
@@ -799,37 +800,30 @@ def test_hygiene_checks_reject_illegal_spark_mode_and_waivers(tmp_path: Path) ->
     ads_path = ex_dir / "src" / "av_telemetry_shield.ads"
     orig_ads = ads_path.read_text(encoding="utf-8")
     ads_path.write_text(
-        orig_ads.replace("SPARK_Mode => On", "SPARK_Mode => Off"),
+        orig_ads.replace("pragma Ada_2022;\n", ""),
         encoding="utf-8",
     )
-    bad_spec_res = check_exercise_hygiene(ex_dir)
-    assert bad_spec_res.passed is False
-    assert "SPARK_Mode => On" in bad_spec_res.diagnostics
-    ads_path.write_text(orig_ads, encoding="utf-8")
-
-    adb_path = ex_dir / "src" / "av_telemetry_shield.adb"
-    orig_adb = adb_path.read_text(encoding="utf-8")
-    adb_path.write_text(
-        orig_adb.replace(
-            "begin\n",
-            'begin\n      pragma Annotate (GNATprove, False_Positive, "bad", "skip");\n'
-            "      pragma Assume (True);\n",
-        ),
-        encoding="utf-8",
-    )
-    bad_ann = check_exercise_hygiene(ex_dir)
-    assert bad_ann.passed is False
-    assert "Unjustified" in bad_ann.diagnostics
-    assert "pragma Assume" in bad_ann.diagnostics
+    missing_ada22 = check_exercise_hygiene(ex_dir)
+    assert missing_ada22.passed is False
+    assert "pragma Ada_2022;" in missing_ada22.diagnostics
     failed_verify = verify_exercise(str(ex_dir), phase="red", repo_root=tmp_path)
     assert failed_verify.passed is False
-    adb_path.write_text(orig_adb, encoding="utf-8")
+    ads_path.write_text(orig_ads, encoding="utf-8")
+
+    spec_path = ex_dir / "SPEC.md"
+    orig_spec = spec_path.read_text(encoding="utf-8")
+    spec_path.unlink()
+    missing_spec = check_exercise_hygiene(ex_dir)
+    assert missing_spec.passed is False
+    assert "SPEC.md" in missing_spec.diagnostics
+    spec_path.write_text(orig_spec, encoding="utf-8")
+
     assert check_ghost_stripping(ex_dir).passed is True
 
 
 @pytest.mark.unit
 def test_red_green_test_oracles_and_gnatprove_parsers(tmp_path: Path) -> None:
-    """Verify red/green test runner oracles and gnatprove.out / SARIF parsers."""
+    """Verify red/green test runner oracles and structured gnatprove.out / SARIF parsers."""
     leaked_proc = make_completed_process(0, stdout="OK")
     leaked_step = evaluate_test_run(
         leaked_proc,
@@ -863,16 +857,120 @@ def test_red_green_test_oracles_and_gnatprove_parsers(tmp_path: Path) -> None:
     assert parse_unproved_vcs(gp_out) == (True, 0)
     gp_out.write_text("Total  12  10 (83%)   .  2\n", encoding="utf-8")
     assert parse_unproved_vcs(gp_out) == (True, 2)
+    gp_out.write_text("Total  4  3 (75%)  .  .  1 (25%)\n", encoding="utf-8")
+    assert parse_unproved_vcs(gp_out) == (True, 1)
+
+    # Structural gnatprove.out audit: clean, exempt Module 10 C-import body, and violations
+    assert parse_gnatprove_out_violations(tmp_path / "missing.out") == []
+    gp_out.write_text(
+        "Total  4  3 (75%)  1 (25%)  .  .\n"
+        "  Crc_C23_Binding at crc_c23_binding.ads:4 skipped; body is SPARK_Mode => Off\n"
+        "  Crc_C23_Binding.Compute_Crc32c at crc_c23_binding.ads:12 skipped; body is SPARK_Mode => Off\n",
+        encoding="utf-8",
+    )
+    assert parse_gnatprove_out_violations(gp_out) == []
+
+    gp_out.write_text(
+        "Total  4  2 (50%)  .  1 (25%)  .\n"
+        "  B.P at b.ads:3 skipped; body is SPARK_Mode => Off\n"
+        "  Crc_C23_Binding at crc_c23_binding.ads:4 skipped; spec is SPARK_Mode => Off\n"
+        "   Justified check messages:\n"
+        "   pragma Assume statements:\n",
+        encoding="utf-8",
+    )
+    out_violations = parse_gnatprove_out_violations(gp_out)
+    assert len(out_violations) == 5
+    assert any("Justified check count" in v for v in out_violations)
+    assert any("B.P" in v for v in out_violations)
+    assert any("spec is SPARK_Mode => Off" in v for v in out_violations)
+    assert any("pragma Annotate" in v for v in out_violations)
+    assert any("pragma Assume" in v for v in out_violations)
 
     assert parse_sarif_unproved_vcs(tmp_path / "missing.sarif") == (False, 0, 0)
     gp_sarif = tmp_path / "gnatprove.sarif"
     gp_sarif.write_text('{"version":"2.1.0","runs":[{"results":[]}]}', encoding="utf-8")
     assert parse_sarif_unproved_vcs(gp_sarif) == (True, 0, 0)
+
+    # Passing checks + GNATprove external disabled-warning suppression -> (True, 0, 0)
     gp_sarif.write_text(
-        '{"version":"2.1.0","runs":[{"results":[{"level":"error","message":{"text":"postcondition might fail"}}]}]}',
+        json.dumps({
+            "version": "2.1.0",
+            "runs": [
+                {
+                    "results": [
+                        {
+                            "ruleId": "VC_POSTCONDITION",
+                            "kind": "pass",
+                            "level": "none",
+                        },
+                        {
+                            "ruleId": "operator-reassociation",
+                            "kind": "open",
+                            "level": "warning",
+                            "suppressions": [{"kind": "external"}],
+                        },
+                    ]
+                }
+            ],
+        }),
         encoding="utf-8",
     )
-    assert parse_sarif_unproved_vcs(gp_sarif) == (True, 1, 0)
+    assert parse_sarif_unproved_vcs(gp_sarif) == (True, 0, 0)
+
+    # Structured level=error, kind=fail, kind=open VC_*, properties status/severity,
+    # justified VC waiver, and unsuppressed/rejected warnings
+    gp_sarif.write_text(
+        json.dumps({
+            "version": "2.1.0",
+            "runs": [
+                {
+                    "results": [
+                        {"level": "error", "ruleId": "VC_POSTCONDITION"},
+                        {"kind": "fail", "level": "none", "ruleId": "VC_RANGE_CHECK"},
+                        {
+                            "kind": "open",
+                            "level": "none",
+                            "ruleId": "VC_OVERFLOW_CHECK",
+                        },
+                        {"level": "none", "properties": {"status": "unproved"}},
+                        {"level": "none", "properties": {"severity": "medium"}},
+                        {
+                            "ruleId": "VC_POSTCONDITION",
+                            "kind": "pass",
+                            "level": "none",
+                            "suppressions": [
+                                {"kind": "external", "justification": "skip"}
+                            ],
+                        },
+                        {
+                            "ruleId": "UNINITIALIZED",
+                            "kind": "pass",
+                            "level": "none",
+                            "suppressions": [
+                                {"kind": "external", "justification": "waived flow"}
+                            ],
+                        },
+                        {
+                            "ruleId": "GLOBAL_WRONG",
+                            "kind": "pass",
+                            "level": "none",
+                            "suppressions": [{"kind": "inSource"}],
+                        },
+                        {"level": "warning", "ruleId": "unused-var"},
+                        {
+                            "level": "warning",
+                            "ruleId": "other-warn",
+                            "suppressions": [
+                                {"kind": "external", "status": "rejected"}
+                            ],
+                        },
+                    ]
+                }
+            ],
+        }),
+        encoding="utf-8",
+    )
+    assert parse_sarif_unproved_vcs(gp_sarif) == (True, 8, 2)
 
 
 @pytest.mark.unit
@@ -966,6 +1064,43 @@ def test_mocked_verify_pipeline_spark_and_cmake_tracks(
     assert "[PASS]" in capsys.readouterr().out
     assert main(["verify", str(cmake_dir), "--phase", "green", "--level", "4"]) == 0
     capsys.readouterr()
+
+    # Verify green phase fails closed if gnatprove.out reports a skipped SPARK_Mode => Off body
+    # or justified check even when gnatprove exits 0 with empty SARIF results.
+    def _fake_green_skipped_body(
+        cmd: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        timeout: float = 180.0,
+    ) -> object:
+        _ = (cwd, env, timeout)
+        if "gnatprove" in " ".join(cmd):
+            gp_dir = spark_dir / "obj" / "Check" / "lib" / "gnatprove"
+            gp_dir.mkdir(parents=True, exist_ok=True)
+            (gp_dir / "gnatprove.out").write_text(
+                "Total  18  18 (100%)  .  .\n"
+                "  Cbf_Float_Hygiene.Evaluate_Affine_Cbf_Gate at cbf_float_hygiene.ads:117 "
+                "skipped; body is SPARK_Mode => Off\n",
+                encoding="utf-8",
+            )
+            (gp_dir / "gnatprove.sarif").write_text(
+                '{"version":"2.1.0","runs":[{"results":[]}]}',
+                encoding="utf-8",
+            )
+        return make_completed_process(0, stdout="OK")
+
+    monkeypatch.setattr(verify_mod, "_run_cmd", _fake_green_skipped_body)
+    rep_skipped = verify_exercise(
+        str(spark_dir), phase="green", level=4, repo_root=tmp_path
+    )
+    assert rep_skipped.passed is False
+    assert any(
+        s.name == "gnatprove"
+        and not s.passed
+        and "Unexpected skipped SPARK entity" in s.diagnostics
+        for s in rep_skipped.steps
+    )
 
     # Check ghost-symbol leak failure path via mocked nm output.
     obj_dir = spark_dir / "obj"

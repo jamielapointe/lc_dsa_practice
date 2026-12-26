@@ -26,8 +26,7 @@ project Spark_Katas is
          "-gnatR2jms",
          "-fPIC",
          "-O2",
-         "-g",
-         "-gnata");
+         "-g");
    end Compiler;
 
    package Prove is

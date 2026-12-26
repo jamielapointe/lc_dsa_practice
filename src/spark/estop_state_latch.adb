@@ -9,10 +9,7 @@ is
    begin
       if Latch.Mode = Mode_Fault_Estop then
          Latch := (@ with delta Torque_Perm => False);
-         Status :=
-           (if Event = Ev_Fault_Trip
-            then Latch_Err_Invalid_Transition
-            else Latch_Err_Invalid_Transition);
+         Status := Latch_Err_Invalid_Transition;
          return;
       end if;
 

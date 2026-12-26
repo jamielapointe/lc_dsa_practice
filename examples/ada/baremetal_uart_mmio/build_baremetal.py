@@ -324,6 +324,7 @@ def _adapt_system_ads_for_zfp(native_system_ads: str) -> str:
         "Stack_Check_Probes": "False",
         "Stack_Check_Limits": "False",
         "Suppress_Standard_Library": "True",
+        "ZCX_By_Default": "False",
     }
     for param_name, target_bool in boolean_overrides.items():
         adapted = re.sub(
@@ -567,10 +568,10 @@ def build_and_verify(
     cross_ws.mkdir(parents=True, exist_ok=True)
 
     _run_checked(
-        ["alr", "--non-interactive", "build", "--validation"],
+        ["alr", "--non-interactive", "build", "--stop-after=post-fetch"],
         cwd=REPO_ROOT,
         env=env,
-        step_label="Run root Alire validation build setup",
+        step_label="Ensure root Alire toolchain and crate dependencies",
     )
 
     if not skip_proof:

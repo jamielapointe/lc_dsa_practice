@@ -3,7 +3,7 @@ with Interfaces;   use Interfaces;
 with Interfaces.C; use Interfaces.C;
 
 package Braking_Envelope_Gate
-  with SPARK_Mode => On
+  with Pure, SPARK_Mode => On
 is
    Max_Telemetry_Age_Ns : constant Unsigned_64 := 10_000_000; --  10 ms
    Max_Ego_Speed_Mps    : constant := 50.0;
@@ -98,5 +98,15 @@ is
      Potentially_Invalid => Frame,
      Global              => null,
      Always_Terminates,
-     Post                => Status /= Pipe_Err_Unimplemented;
+     Post                =>
+       Status /= Pipe_Err_Unimplemented
+       and then (if Status = Pipe_Ok
+                 then
+                   Sup.Estop_Latched = 0
+                   and then Frame'Valid_Scalars
+                   and then Safe_Accel in Decel_Limit
+                   and then Safe_Accel = Frame.Requested_Accel
+                 else
+                   Sup.Estop_Latched /= 0
+                   and then Safe_Accel in -Max_Decel_Mps2 .. -Min_Decel_Mps2);
 end Braking_Envelope_Gate;

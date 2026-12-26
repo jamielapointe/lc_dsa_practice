@@ -279,21 +279,25 @@ def chain_diagnostics_triplet(
         Tuple of ``(rhat, ess_bulk, ess_tail)``.
     """
     stats_any = cast("Any", array_stats)
-    n_chains, n_draws = chains_2d.shape
-    total_draws = float(n_chains * n_draws)
+    n_chains = chains_2d.shape[0]
 
-    ess_bulk_raw = float(np.asarray(stats_any.ess(chains_2d, method="bulk")).item())
-    ess_tail_raw = float(
-        np.asarray(
-            stats_any.ess(chains_2d, method="tail", prob=_TAIL_PROB_BOUNDS)
-        ).item()
-    )
-    ess_bulk = ess_bulk_raw if math.isfinite(ess_bulk_raw) else total_draws
-    ess_tail = ess_tail_raw if math.isfinite(ess_tail_raw) else total_draws
-    if n_chains < _MIN_RHAT_CHAINS:
-        return math.nan, ess_bulk, ess_tail
-    rhat_val = float(np.asarray(stats_any.rhat(chains_2d)).item())
-    return (rhat_val if math.isfinite(rhat_val) else 1.0), ess_bulk, ess_tail
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ess_bulk_raw = float(np.asarray(stats_any.ess(chains_2d, method="bulk")).item())
+        ess_tail_raw = float(
+            np.asarray(
+                stats_any.ess(chains_2d, method="tail", prob=_TAIL_PROB_BOUNDS)
+            ).item()
+        )
+        rhat_raw = (
+            float(np.asarray(stats_any.rhat(chains_2d)).item())
+            if n_chains >= _MIN_RHAT_CHAINS
+            else math.nan
+        )
+
+    ess_bulk = ess_bulk_raw if math.isfinite(ess_bulk_raw) else 0.0
+    ess_tail = ess_tail_raw if math.isfinite(ess_tail_raw) else 0.0
+    rhat_val = rhat_raw if math.isfinite(rhat_raw) else math.nan
+    return rhat_val, ess_bulk, ess_tail
 
 
 def _compute_eti(
@@ -572,9 +576,12 @@ def _joint_group_convergence(
     """
     rhat_b, ess_b_bulk, ess_b_tail = chain_diagnostics_triplet(chains.mu_log_base)
     rhat_c, ess_c_bulk, ess_c_tail = chain_diagnostics_triplet(chains.mu_log_cand)
-    worst_rhat = max(diag_delta.rhat, rhat_b, rhat_c)
-    min_ess_bulk = min(diag_delta.ess_bulk, ess_b_bulk, ess_c_bulk)
-    min_ess_tail = min(diag_delta.ess_tail, ess_b_tail, ess_c_tail)
+    rhats = (diag_delta.rhat, rhat_b, rhat_c)
+    ess_bulks = (diag_delta.ess_bulk, ess_b_bulk, ess_c_bulk)
+    ess_tails = (diag_delta.ess_tail, ess_b_tail, ess_c_tail)
+    worst_rhat = max(rhats) if all(math.isfinite(v) for v in rhats) else math.nan
+    min_ess_bulk = min(ess_bulks) if all(math.isfinite(v) for v in ess_bulks) else 0.0
+    min_ess_tail = min(ess_tails) if all(math.isfinite(v) for v in ess_tails) else 0.0
     converged = is_mcmc_converged(
         rhat=worst_rhat,
         ess_bulk=min_ess_bulk,

@@ -19,7 +19,7 @@ is
          return;
       end if;
 
-      Lat_Accel := Speed * Speed * abs (Curvature);
+      Lat_Accel := (Speed * Speed) * abs (Curvature);
       if Lat_Accel > Ctx.Max_Lat_Accel then
          Ctx.Latched := 1;
          Safe_Speed := 0.0;
@@ -49,6 +49,13 @@ is
       if Ctx.Latched /= 0 then
          Safe_Speed := 0.0;
          Status := Traj_Err_Latched;
+         return;
+      end if;
+
+      if Ctx.Max_Lat_Accel not in Lat_Accel_Limit then
+         Ctx.Latched := 1;
+         Safe_Speed := 0.0;
+         Status := Traj_Err_Lateral_Accel;
          return;
       end if;
 

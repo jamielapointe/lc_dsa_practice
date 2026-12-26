@@ -26,16 +26,64 @@ is
       function Last_Sequence return Unsigned_64;
 
       procedure Publish (Frame : Actuator_Frame; Status : out Bus_Status)
-      with Global => null, Always_Terminates, Post => Status /= Bus_Err_Unimplemented;
+      with
+        Global => null,
+        Always_Terminates,
+        Post   =>
+          (declare
+             Was_Latched : constant Boolean := Is_Latched'Old;
+             Had_Command : constant Boolean := Has_Command'Old;
+             Prev_Seq    : constant Unsigned_64 := Last_Sequence'Old;
+           begin
+             Status /= Bus_Err_Unimplemented
+             and then Is_Latched = Was_Latched
+             and then (if Was_Latched
+                       then
+                         Status = Bus_Err_Estop_Latched
+                         and then Has_Command = Had_Command
+                         and then Last_Sequence = Prev_Seq
+                       elsif (not Had_Command and then Frame.Sequence = 0)
+                         or else (Had_Command and then Frame.Sequence <= Prev_Seq)
+                       then
+                         Status = Bus_Err_Stale_Sequence
+                         and then Has_Command = Had_Command
+                         and then Last_Sequence = Prev_Seq
+                       else
+                         Status = Bus_Ok
+                         and then Has_Command
+                         and then Last_Sequence = Frame.Sequence));
 
       procedure Consume_Latest (Frame : out Actuator_Frame; Status : out Bus_Status)
-      with Global => null, Always_Terminates, Post => Status /= Bus_Err_Unimplemented;
+      with
+        Global => null,
+        Always_Terminates,
+        Post   =>
+          (declare
+             Was_Latched : constant Boolean := Is_Latched'Old;
+             Had_Command : constant Boolean := Has_Command'Old;
+             Prev_Seq    : constant Unsigned_64 := Last_Sequence'Old;
+           begin
+             Status /= Bus_Err_Unimplemented
+             and then Is_Latched = Was_Latched
+             and then Has_Command = Had_Command
+             and then Last_Sequence = Prev_Seq
+             and then (if Is_Latched
+                       then Status = Bus_Err_Estop_Latched and then Frame = Zero_Frame
+                       elsif not Has_Command
+                       then Status = Bus_Err_Empty and then Frame = Zero_Frame
+                       else Status = Bus_Ok and then Frame.Sequence = Last_Sequence));
 
       procedure Trip_Emergency_Stop
-      with Global => null, Always_Terminates, Post => Is_Latched;
+      with
+        Global => null,
+        Always_Terminates,
+        Post   => Is_Latched and then not Has_Command and then Last_Sequence = 0;
 
       procedure Reset_For_Standby
-      with Global => null, Always_Terminates, Post => not Is_Latched and then not Has_Command;
+      with
+        Global => null,
+        Always_Terminates,
+        Post   => not Is_Latched and then not Has_Command and then Last_Sequence = 0;
    private
       Latest        : Actuator_Frame := Zero_Frame;
       Valid_Present : Boolean := False;
