@@ -66,6 +66,25 @@ typecheck = [
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.agentic-hygiene]
+profile = "repo"
+scan_scope = ["root", "rules"]
+max_root_bytes = 10000
+target_root_bytes = 6500
+max_rule_bytes = 8000
+target_rule_bytes = 7600
+max_platform_bytes = 24000
+max_always_on_tokens = 20000
+required_tokens = [
+  "github-mcp-server",
+  "mimir-agent-kit_github",
+  "--body-file -",
+  "LICENSE",
+  "MIT",
+  "benchmarks",
+  "systems",
+]
+
 [tool.basedpyright]
 include = [
   "src/python",

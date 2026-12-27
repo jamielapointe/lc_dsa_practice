@@ -1,15 +1,15 @@
 ---
 trigger: glob
-description: Rust 1.100+ (Edition 2024) Cargo workspace configuration, strict Clippy/rustfmt gates, LeetCode and Systems Rust conventions, and crash_course exclusion rules.
+description: Rust (Edition 2024) Cargo workspace configuration, strict Clippy/rustfmt gates, LeetCode and Systems Rust conventions, and crash_course exclusion rules.
 globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/**/Cargo.toml, examples/interop/**/*.rs, examples/interop/**/Cargo.toml, Cargo.toml, .cargo/config.toml, rustfmt.toml, clippy.toml"
 ---
 
-# Rust 1.100+ (Edition 2024) Rules
+# Rust (Edition 2024) Rules
 
 ## Workspace & Toolchain Invariants
 
-- Target **Rust `1.100+`**, `edition = "2024"`, `resolver = "3"`, `rust-version = "1.100"`. Always invoke Cargo through `pixi run` (`test-rust`, `miri-systems`,
-  `clippy`, `format-rust`, `cov-rust`, `audit`).
+- Target **Rust Edition 2024** (`edition = "2024"`, `resolver = "3"`, MSRV pinned in `Cargo.toml` and `pixi.toml`). Always invoke Cargo through `pixi run`
+  (`test-rust`, `miri-systems`, `clippy`, `format-rust`, `cov-rust`, `audit`).
 - Cargo build artifacts isolate to `build/cargo/` via `.cargo/config.toml` (`target-dir = "build/cargo"`) and Pixi's `CARGO_TARGET_DIR`. Hermetic Miri
   (`scripts/ci/run_miri.py`) caches its SHA-256-verified nightly toolchain and `MIRI_SYSROOT` in `build/miri/` and isolates ephemeral Miri build outputs to
   `build/miri-target/`. Never commit `target/`.
@@ -37,8 +37,8 @@ globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/*
 
 ## Track: Systems Rust (`systems`)
 
-- Crate lives in `src/rust/systems/` (`src/lib.rs` + `src/<name>.rs`); integration tests live in `test/rust/systems/<name>_test.rs` with `[[test]]` entries in
-  `src/rust/systems/Cargo.toml`.
+- Crate lives in `src/rust/systems/` (`src/rust/systems/src/lib.rs` + `src/rust/systems/src/<name>.rs`); integration tests live in
+  `test/rust/systems/<name>_test.rs` with `[[test]]` entries in `src/rust/systems/Cargo.toml`.
 - Compile-time capacity and inline storage via const generics (e.g., `BoundedFifo<T, const CAPACITY: usize>`).
 - Zero heap allocation in steady-state operations; no `Vec` or `VecDeque` after initialization.
 - Public operations are safe, deterministic, and return `Result<T, <Name>Error>`. Blocking APIs provide try, timed (`push_timeout`, `pop_timeout`), and
@@ -55,7 +55,7 @@ globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/*
 ## Excluded Sub-Workspaces
 
 - `src/rust/crash_course` is excluded from root `Cargo.toml` so active TDD-red `todo!()` exercises from `.agents/skills/rust-systems-tdd-coach` (enforcing
-  Edition 2024, `resolver = "3"`, `rust-version = "1.100"`, `#![deny(unsafe_op_in_unsafe_fn)]`, and C++/Rust interop via `cxx`/raw C ABI/`Pin<&mut T>`) never
-  break root CI gates.
+  Edition 2024, `resolver = "3"`, MSRV pinned in `Cargo.toml`, `#![deny(unsafe_op_in_unsafe_fn)]`, and C++/Rust interop via `cxx`/raw C ABI/`Pin<&mut T>`)
+  never break root CI gates.
 - `src/rust/interop`, `examples/interop`, and `test/rust/interop` are excluded from root `Cargo.toml` and built exclusively through the Crubit workflows (see
   `.agents/rules/crubit-interop.md`).

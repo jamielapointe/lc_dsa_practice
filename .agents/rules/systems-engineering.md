@@ -41,8 +41,8 @@ Intent: portable low-level, embedded, and automotive/robotics building blocks th
 
 - Isolate all OS calls (`shm_open`, `mmap`, `pthread_*attr*`, etc.) into dedicated adapter translation units (`<name>_posix.cpp`, `<name>_posix.c`, or Rust
   platform/OS modules with item-scoped `#[allow(unsafe_code)]` + multi-point `// SAFETY:` proofs).
-- Branch on capability flags exposed by `systems/platform.hpp` (`systems::platform`), `systems/platform.h` (`SYSTEMS_*` / `systems_*`), or Rust `platform.rs`
-  (such as `kHasRobustMutex` / `SYSTEMS_HAS_ROBUST_MUTEX`) — never raw `#ifdef` OS checks inside component logic.
+- Branch on capability flags exposed by `src/include/systems/platform.hpp` (`systems::platform`), `src/include/systems/platform.h` (`SYSTEMS_*` / `systems_*`),
+  or Rust `platform.rs` (such as `kHasRobustMutex` / `SYSTEMS_HAS_ROBUST_MUTEX`) — never raw `#ifdef` OS checks inside component logic.
 - Targets: Linux and QNX; macOS is a development host.
 
 ## Testing, Test Support & ASPICE Traceability

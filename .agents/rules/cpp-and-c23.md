@@ -1,27 +1,27 @@
 ---
 trigger: glob
-description: Conventions, CMake 4.5+ registration, Clang 23.1.5+ static analysis, and testing rules for Common C++23 and C++23/ISO C23 LeetCode tracks.
+description: Conventions, CMake preset registration, Clang static analysis, and testing rules for Common C++23 and C++23/ISO C23 LeetCode tracks.
 globs: "src/include/**/*.hpp, src/include/**/*.h, src/cpp/**/*, src/c/**/*, test/cpp/**/*, test/c/**/*, examples/cpp/**/*, examples/c/**/*, benchmarks/cpp/**/*, benchmarks/c/**/*, examples/interop/crubit/cpp/**/*, examples/interop/crubit/CMakeLists.txt, cmake/**/*, CMakeLists.txt, CMakePresets.json, .clang-format, .clang-tidy, .gersemirc"
 ---
 
-# C++23, ISO C23 & CMake 4.5+ Rules
+# C++23, ISO C23 & CMake Rules
 
-## CMake 4.5+ & Preset Invariants
+## CMake & Preset Invariants
 
-- Drive CMake strictly via `CMakePresets.json` (Schema v11, builds under `build/<preset>`): `pixi run cmake --workflow --preset <name>`. Avoid overriding with
-  `ALLOW_NON_PIXI_TOOLCHAIN`.
+- Drive CMake strictly via `CMakePresets.json` (builds under `build/<preset>`; toolchain and schema versions pinned in `pixi.toml` and `CMakePresets.json`):
+  `pixi run cmake --workflow --preset <name>`. Avoid overriding with `ALLOW_NON_PIXI_TOOLCHAIN`.
 - Presets: `dev-debug`, `ci-debug`, `dev-release`, `systems-no-rtti`, `asan`, `ubsan`, `tsan`, `coverage`, `benchmark`, `interop-debug`, `interop-release`,
   `sysroot-release`, `cross-aarch64`, `cross-riscv64`.
 - `systems-no-rtti` (`pixi run cpp-systems-no-rtti`) verifies `common`, `systems` (`src/{cpp,c}/systems/`), and `examples/{cpp,c}/systems/` under
   `ENABLE_EXCEPTIONS=OFF` and `ENABLE_RTTI=OFF` (`-fno-exceptions -fno-rtti`), while full-repo presets retain `ENABLE_EXCEPTIONS=ON` and `ENABLE_RTTI=ON` for
   LeetCode and GoogleTest targets.
 - Root `CMakeLists.txt` enforces `CMD_NON_TARGET_DIRECTIVE`, `CMD_INSTALL_ABSOLUTE_DESTINATION`, and `CMD_EXPERIMENTAL` as `SEND_ERROR`, requires C++23 / ISO
-  C23 with extensions disabled, and emits CPS `PACKAGE_INFO` + SPDX 3.0.1 `SBOM` when `INSTALL_LC_DSA=ON`.
+  C23 with extensions disabled, and emits CPS `PACKAGE_INFO` + SPDX `SBOM` when `INSTALL_LC_DSA=ON`.
 - Keep `ENABLE_CXX_MODULES=OFF` by default so `ccache`, `clang-tidy`, and `misc-include-cleaner` stay deterministic.
 - Register public headers via `FILE_SET HEADERS` (`BASE_DIRS "${PROJECT_SOURCE_DIR}/src/include"`) and sources via `FILE_SET sources TYPE SOURCES`.
 - Format all CMake files with `pixi run format-cmake` (`gersemi`, `.gersemirc`: 100 columns, 4-space indent).
 
-## Clang 23.1.5+ Style & Static Analysis
+## Clang Style & Static Analysis
 
 - Formatting: Google style via `.clang-format` (`pixi run format-cpp`).
 - Static analysis: `.clang-tidy` runs with `WarningsAsErrors: "*"`. Suppress intentionally unused parameters with `static_cast<void>(x)`.
@@ -33,7 +33,7 @@ globs: "src/include/**/*.hpp, src/include/**/*.h, src/cpp/**/*, src/c/**/*, test
 ## Track: Common C++23 (`common`)
 
 - Shared header-only C++23 utilities live in `src/include/common/<name>.hpp` (`namespace common`, included as `"common/<name>.hpp"`), exposed via the
-  `common::common` `INTERFACE` target in `src/cpp/common/CMakeLists.txt` (example: `common/math_extra.hpp` providing `common::Integer` and
+  `common::common` `INTERFACE` target in `src/cpp/common/CMakeLists.txt` (example: `src/include/common/math_extra.hpp` providing `common::Integer` and
   `common::checked_add`).
 - `common::common` is auto-linked across `leet_code`, `systems`, `interop`, examples, tests, and benchmarks.
 - When adding a header under `src/include/common/`, append it to `COMMON_HEADERS` in `src/cpp/common/CMakeLists.txt` so CMake verifies standalone compilation

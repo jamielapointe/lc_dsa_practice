@@ -1,6 +1,6 @@
-"""Validation suite for Antigravity 2.42.0 workspace customizations and AGENTS.md.
+"""Validation suite for Google Antigravity workspace customizations and AGENTS.md.
 
-Verifies repository compliance with Antigravity 2.42.0 rule discovery, skill
+Verifies repository compliance with Google Antigravity rule discovery, skill
 frontmatter, negative triggers, reference-shard byte budgets, glob portability,
 inline-include expansion, and retired track hygiene:
 - Root ``AGENTS.md`` has no YAML frontmatter, stays under the 10,000-byte target
@@ -295,7 +295,7 @@ def _validate_rule_document(
     content: bytes,
     base_dir: Path,
 ) -> dict[str, object]:
-    """Validates an Antigravity 2.42.0 ``.agents/rules/*.md`` document.
+    """Validates a Google Antigravity ``.agents/rules/*.md`` document.
 
     Args:
         content: Raw file bytes of the rule document.
@@ -305,7 +305,7 @@ def _validate_rule_document(
         Validated frontmatter dictionary.
 
     Raises:
-        ValueError: If any Antigravity 2.42.0 rule invariant is violated.
+        ValueError: If any Google Antigravity rule invariant is violated.
     """
     if content.startswith(UTF8_BOM):
         msg = "Rule file must not contain a UTF-8 BOM"
@@ -356,7 +356,7 @@ def _validate_skill_document(
     expected_name: str | None = None,
     max_target_bytes: int = SKILL_MD_TARGET_MAX_BYTES,
 ) -> dict[str, object]:
-    """Validates an Antigravity 2.42.0 ``SKILL.md`` document and negative trigger.
+    """Validates a Google Antigravity ``SKILL.md`` document and negative trigger.
 
     Args:
         content: Raw file bytes of ``SKILL.md``.
