@@ -68,7 +68,7 @@ build-backend = "uv_build"
 
 [tool.agentic-hygiene]
 profile = "repo"
-scan_scope = ["root", "rules"]
+scan_scope = ["root", "rules", "agents", "skills", "hooks"]
 max_root_bytes = 10000
 target_root_bytes = 6500
 max_rule_bytes = 8000

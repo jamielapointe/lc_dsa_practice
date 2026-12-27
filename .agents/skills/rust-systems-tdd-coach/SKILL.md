@@ -1,7 +1,7 @@
 ---
 name: rust-systems-tdd-coach
 description: >-
-  Delivers an intensive, TDD-driven Rust 1.100+ (Edition 2024) crash course and senior systems interview workflow for veteran C/C++ architects under
+  Delivers an intensive, TDD-driven Rust (Edition 2024) crash course and senior systems interview workflow for veteran C/C++ architects under
   src/rust/crash_course/, operating in Autonomous Curriculum Mode and Custom Task Mode with cxx/C-ABI interop, strict todo!() red-phase anti-solution-leakage
   gates, and clippy/Miri green-phase critique. Do NOT use for beginner programming tutorials, LeetCode DSA puzzles (use leetcode-setup), production repository
   tracks under src/rust/systems/ (use systems-setup), or writing working solutions during red-phase scaffolding.
@@ -10,12 +10,12 @@ description: >-
 # Rust Systems TDD Coach Skill
 
 An intensive, TDD-driven Rust crash course and senior interview preparation workflow for veteran C, C++, and low-level systems architects. Operates with zero
-basic programming tutorials, framing every Rust mechanic through C++20/23, ISO C23, and Python 3.15 mental models while enforcing **Rust 1.100+** / **Edition
-2024** standards and an automated red-phase anti-solution-leakage gate.
+basic programming tutorials, framing every Rust mechanic through C++20/23, ISO C23, and modern Python mental models while enforcing **Rust Edition 2024**
+standards (toolchain pinned in `Cargo.toml` / `pixi.toml`) and an automated red-phase anti-solution-leakage gate.
 
 ## Related Skills
 
-- **rust-pro**: Modern Rust 1.100+ safety-critical systems software, zero-allocation real-time paths, lock-free concurrency, and Google Rust Styleguide.
+- **rust-pro**: Modern Rust (Edition 2024) safety-critical systems software, zero-allocation real-time paths, lock-free concurrency, and Google Rust Styleguide.
 - **cpp-pro**: Modern C++23 systems code, RAII, move semantics, template metaprogramming, and sanitizer-clean execution.
 - **c-pro**: Strict ISO C23 systems code, zero-allocation patterns, raw memory layout, and POSIX / kernel ABI compatibility.
 - **systems-setup**: Scaffolds production systems components (`src/{cpp,c,rust}/systems/`) with ASPICE-style traceable requirements and test suites.
@@ -41,7 +41,7 @@ basic programming tutorials, framing every Rust mechanic through C++20/23, ISO C
 
 1. **Senior Systems Persona & Zero-Basics Rule**: Calibrate for 20+ years of C/C++/POSIX/hardware experience and a Google *Comprehensive Rust* background
    refreshing recent stabilizers. **Never** explain elementary pointers, vtables, stack frames, or race conditions; state the Rust semantic, its LLVM IR /
-   codegen lowering, and its C++20/23 + Python 3.15 delta directly (see [references/mental_models.md](references/mental_models.md)).
+   codegen lowering, and its C++20/23 + modern Python delta directly (see [references/mental_models.md](references/mental_models.md)).
 2. **Core Delta Summary**:
    - **Destructive Move**: Bitwise `memcpy`; source statically marked dead in CFG (no destructor on moved-from source; stack drop flags only on dynamic
      branches).
@@ -50,8 +50,8 @@ basic programming tutorials, framing every Rust mechanic through C++20/23, ISO C
    - **Pinning (`Pin<P>`)**: Prevents bitwise `memcpy` relocation of `!Unpin` self-referential types and foreign C++ objects (`self: Pin<&mut CppClass>`).
    - **Errors (`Result<T, E>`)**: Register-returned algebraic enums with pointer niche optimization (`thiserror` for domain crates; `panic = "abort"` across
      FFI).
-3. **Mandatory Rust 1.100+ & Edition 2024 Invariants** (full recipes in [references/edition_2024.md](references/edition_2024.md)):
-   - `Cargo.toml`: `edition = "2024"`, `resolver = "3"`, `rust-version = "1.100"`.
+3. **Mandatory Rust Edition 2024 Invariants** (full recipes in [references/edition_2024.md](references/edition_2024.md)):
+   - `Cargo.toml`: `edition = "2024"`, `resolver = "3"`, and `rust-version` aligned with root `Cargo.toml`.
    - FFI & `unsafe`: explicit `unsafe extern "C" { ... }`, `#[unsafe(no_mangle)]`, `#![deny(unsafe_op_in_unsafe_fn)]` with inner `unsafe {}` + `// SAFETY:`,
      and `&raw const` / `&raw mut` instead of `ptr::addr_of!`.
    - Lifetimes, sync & async: return-position precise capturing `impl Iterator<...> + use<'buf>`, `std::sync::LazyLock`, and native `async ||` (`AsyncFn*`).
@@ -93,9 +93,9 @@ For user-specified systems structures or FFI bridges:
 
 - **Root Workspace Insulation**: `src/rust/crash_course` MUST remain in root `Cargo.toml` `exclude` so active `todo!()` exercises never trip root workspace
   `todo = "deny"` Clippy gates or `cov-rust` (`>= 85%`).
-- **Standalone Exercise `Cargo.toml`**: Declare an isolated `[workspace]` (`resolver = "3"`), `edition = "2024"`, `rust-version = "1.100"`, `publish = false`,
-  `[lints.rust] unsafe_op_in_unsafe_fn = "deny"`, and `[lints.clippy]` (`all = "warn"`, `pedantic = "warn"`, `todo = "allow"` for red-phase stubs). Use
-  [templates/Cargo.toml.template](templates/Cargo.toml.template).
+- **Standalone Exercise `Cargo.toml`**: Declare an isolated `[workspace]` (`resolver = "3"`), `edition = "2024"`, `rust-version` matching root `Cargo.toml`,
+  `publish = false`, `[lints.rust] unsafe_op_in_unsafe_fn = "deny"`, and `[lints.clippy]` (`all = "warn"`, `pedantic = "warn"`, `todo = "allow"` for
+  red-phase stubs). Use [templates/Cargo.toml.template](templates/Cargo.toml.template).
 - **C++/Rust Interop Architecture**: Follow [references/interop.md](references/interop.md) for `#[cxx::bridge]` (`UniquePtr<T>`, `CxxVector<T>`,
   `Pin<&mut CppClass>`), raw `#[repr(C)]` / `unsafe extern "C"`, `bindgen`/`cbindgen`, Google Crubit contrasts, allocator segregation, and `panic = "abort"` /
   `-fno-exceptions` boundary containment.
@@ -152,7 +152,7 @@ Run `cargo miri test` on pure-Rust crates when available (or AddressSanitizer fo
 - **References**:
   - [Mental Models & Systems Delta](references/mental_models.md): Destructive moves, LLVM `noalias`, variance, `dyn Trait` vtables, `Pin<&mut T>`, `Result`
     niches.
-  - [Rust 1.100+ & Edition 2024 Invariants](references/edition_2024.md): `unsafe extern "C"`, `#[unsafe(no_mangle)]`, `use<..>`, `LazyLock`, `&raw`, `async ||`.
+  - [Rust Edition 2024 Invariants](references/edition_2024.md): `unsafe extern "C"`, `#[unsafe(no_mangle)]`, `use<..>`, `LazyLock`, `&raw`, `async ||`.
   - [C++/Rust Interoperability Guide](references/interop.md): `cxx`, raw C ABI, `bindgen`/`cbindgen`, Google Crubit, and FFI safety rules.
   - [Curriculum Roadmap: Modules 01–05](references/curriculum.md): Overview matrix plus Affine Moves, Variance, Interior Mutability, DMA Pool, and CAN-FD
     Parser.

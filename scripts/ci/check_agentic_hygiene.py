@@ -55,12 +55,14 @@ ALLOWED_ABSTRACT_MODELS: frozenset[str] = frozenset({
     "pro",
 })
 ALLOWED_COMMAND_POLICIES: frozenset[str] = frozenset({
+    "off",
     "sandbox",
+    "auto",
+    "eager",
     "inherit",
     "allow",
     "ask",
     "deny",
-    "auto",
 })
 VALID_HOOK_EVENTS: frozenset[str] = frozenset({
     "SessionStart",
@@ -332,7 +334,10 @@ EVG004_DEPRECATED_RE = re.compile(
 )
 
 # SEC001: Host-local absolute home paths (/home/<user> or /Users/<user>)
-SEC001_HOME_PATH_RE = re.compile(r"(?<![A-Za-z0-9_])/(?:home|Users)/[A-Za-z0-9._-]+")
+# Excludes dot-only ellipsis placeholders such as /Users/... or /home/...
+SEC001_HOME_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_])/(?:home|Users)/(?!\.+(?:[^A-Za-z0-9._-]|$))[A-Za-z0-9._-]+"
+)
 
 # Auxiliary structural regexes
 GLOB_BRACE_RE = re.compile(r"[{}]")
@@ -481,6 +486,7 @@ class HygieneConfig:
     scan_scope: frozenset[ScanScope]
     max_root_bytes: int
     target_root_bytes: int
+    evg003_scopes: frozenset[ScanScope] | None = None
     max_rule_bytes: int = DEFAULT_RULE_MAX_BYTES
     target_rule_bytes: int = DEFAULT_RULE_TARGET_BYTES
     max_platform_bytes: int = DEFAULT_PLATFORM_MAX_BYTES
@@ -490,6 +496,18 @@ class HygieneConfig:
     check_rule_index: bool = True
     check_live_paths: bool = True
     check_tasks: bool = True
+
+    def evg003_enabled(self, scope: ScanScope) -> bool:
+        """Return True when ``EVG003`` checks are enabled for ``scope``.
+
+        Args:
+            scope: Active scan scope being audited.
+
+        Returns:
+            True when ``EVG003`` applies to ``scope``.
+        """
+        active = self.scan_scope if self.evg003_scopes is None else self.evg003_scopes
+        return scope in active
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1028,6 +1046,41 @@ def _as_str_tuple(raw: Mapping[str, object], key: str) -> tuple[str, ...]:
     return tuple(item for item in items if isinstance(item, str))
 
 
+def _parse_scope_list(
+    raw_entries: object,
+    field_name: str,
+    *,
+    allow_empty: bool = False,
+) -> frozenset[ScanScope]:
+    """Validate and parse a list of ``ScanScope`` names from TOML config.
+
+    Args:
+        raw_entries: Raw configuration value (expected list of scope strings).
+        field_name: TOML key name for diagnostic error messages.
+        allow_empty: Whether an empty list is permitted.
+
+    Returns:
+        Validated frozenset of ``ScanScope`` members.
+
+    Raises:
+        ValueError: If ``raw_entries`` is not a valid list of scope names.
+    """
+    items = _as_object_list(raw_entries)
+    if items is None or (not allow_empty and not items):
+        qualifier = "list" if allow_empty else "non-empty list"
+        msg = f"[tool.agentic-hygiene].{field_name} must be a {qualifier}."
+        raise ValueError(msg)
+
+    parsed: set[ScanScope] = set()
+    for entry in items:
+        try:
+            parsed.add(ScanScope(str(entry)))
+        except ValueError as exc:
+            msg = f"Invalid {field_name} entry {entry!r}."
+            raise ValueError(msg) from exc
+    return frozenset(parsed)
+
+
 def load_config(
     repo_root: Path,
     scope_override: Sequence[str] | None = None,
@@ -1064,24 +1117,17 @@ def load_config(
         msg = f"Invalid [tool.agentic-hygiene].profile {raw_profile!r}; expected 'repo' or 'plugin'."
         raise ValueError(msg) from exc
 
-    raw_scope: list[object] | None = (
+    raw_scope: object = (
         list(scope_override)
         if scope_override is not None
-        else _as_object_list(
-            raw.get("scan_scope", [ScanScope.ROOT.value, ScanScope.RULES.value])
-        )
+        else raw.get("scan_scope", [ScanScope.ROOT.value, ScanScope.RULES.value])
     )
-    if raw_scope is None or not raw_scope:
-        msg = "[tool.agentic-hygiene].scan_scope must be a non-empty list."
-        raise ValueError(msg)
-
-    parsed_scopes: set[ScanScope] = set()
-    for entry in raw_scope:
-        try:
-            parsed_scopes.add(ScanScope(str(entry)))
-        except ValueError as exc:
-            msg = f"Invalid scan_scope entry {entry!r}."
-            raise ValueError(msg) from exc
+    parsed_scopes = _parse_scope_list(raw_scope, "scan_scope", allow_empty=False)
+    parsed_evg003_scopes = (
+        _parse_scope_list(raw["evg003_scopes"], "evg003_scopes", allow_empty=True)
+        if "evg003_scopes" in raw
+        else parsed_scopes
+    )
 
     default_max_root = (
         DEFAULT_PLUGIN_ROOT_MAX_BYTES
@@ -1096,7 +1142,8 @@ def load_config(
 
     return HygieneConfig(
         profile=profile,
-        scan_scope=frozenset(parsed_scopes),
+        scan_scope=parsed_scopes,
+        evg003_scopes=parsed_evg003_scopes,
         max_root_bytes=_as_positive_int(raw, "max_root_bytes", default_max_root),
         target_root_bytes=_as_positive_int(
             raw, "target_root_bytes", default_target_root
@@ -1165,6 +1212,8 @@ def scan_evergreen_and_secrets(
     text: str,
     rel_path: str,
     findings: list[Finding],
+    *,
+    check_evg003: bool = True,
 ) -> None:
     """Check lines of a file for ``EVG001``-``EVG004`` and ``SEC001`` violations.
 
@@ -1172,6 +1221,7 @@ def scan_evergreen_and_secrets(
         text: File content string.
         rel_path: Relative POSIX path for reporting.
         findings: Mutable list receiving discovered findings.
+        check_evg003: Whether to enforce ``EVG003`` volatile tool-pin checks.
     """
     for line_no, line in enumerate(text.splitlines(), start=1):
         if match := EVG001_ANTIGRAVITY_VERSION_RE.search(line):
@@ -1207,7 +1257,7 @@ def scan_evergreen_and_secrets(
                     suggestion="Remove model thinking-tier shorthands; rely on native model defaults.",
                 )
             )
-        if match := EVG003_TOOL_PIN_RE.search(line):
+        if check_evg003 and (match := EVG003_TOOL_PIN_RE.search(line)):
             findings.append(
                 Finding(
                     code=HygieneCode.EVG003,
@@ -1821,7 +1871,12 @@ def _validate_root_scope(ctx: _AuditContext) -> tuple[str | None, int]:
         )
     )
     _check_size_caps(size_bytes, rel_target, role="root", ctx=ctx)
-    scan_evergreen_and_secrets(text, rel_target, ctx.findings)
+    scan_evergreen_and_secrets(
+        text,
+        rel_target,
+        ctx.findings,
+        check_evg003=ctx.config.evg003_enabled(ScanScope.ROOT),
+    )
     _check_live_paths_and_tasks(text, rel_target, target_file.parent, ctx)
 
     ctx.findings.extend(
@@ -1944,7 +1999,12 @@ def _validate_single_rule_file(rule_file: Path, ctx: _AuditContext) -> int:
     raw_bytes, text = loaded
     size_bytes = len(raw_bytes)
     _check_size_caps(size_bytes, rel_path, role="rule", ctx=ctx)
-    scan_evergreen_and_secrets(text, rel_path, ctx.findings)
+    scan_evergreen_and_secrets(
+        text,
+        rel_path,
+        ctx.findings,
+        check_evg003=ctx.config.evg003_enabled(ScanScope.RULES),
+    )
     _check_live_paths_and_tasks(text, rel_path, rule_file.parent, ctx)
 
     try:
@@ -2193,7 +2253,7 @@ def _validate_agent_tools_and_policy(
                 severity=Severity.ERROR,
                 path=rel_path,
                 message=f"Invalid commandExecutionPolicy {policy!r}.",
-                suggestion="Use a valid policy such as 'sandbox' or 'inherit'.",
+                suggestion="Use a valid policy such as 'sandbox', 'off', 'auto', or 'eager'.",
             )
         )
 
@@ -2218,7 +2278,12 @@ def _validate_single_agent_file(
 
     raw_bytes, text = loaded
     size_bytes = len(raw_bytes)
-    scan_evergreen_and_secrets(text, rel_path, ctx.findings)
+    scan_evergreen_and_secrets(
+        text,
+        rel_path,
+        ctx.findings,
+        check_evg003=ctx.config.evg003_enabled(ScanScope.AGENTS),
+    )
 
     if size_bytes >= ctx.config.max_platform_bytes:
         ctx.findings.append(
@@ -2364,7 +2429,12 @@ def _validate_skills_scope(ctx: _AuditContext) -> None:
                 continue
             raw_bytes, text = loaded
             size_bytes = len(raw_bytes)
-            scan_evergreen_and_secrets(text, rel_md, ctx.findings)
+            scan_evergreen_and_secrets(
+                text,
+                rel_md,
+                ctx.findings,
+                check_evg003=ctx.config.evg003_enabled(ScanScope.SKILLS),
+            )
             if md_file.name == "SKILL.md":
                 ctx.metrics.append(
                     FileMetric(
@@ -2427,7 +2497,12 @@ def _validate_hooks_file(
         return
 
     raw_bytes, text = loaded
-    scan_evergreen_and_secrets(text, rel_path, ctx.findings)
+    scan_evergreen_and_secrets(
+        text,
+        rel_path,
+        ctx.findings,
+        check_evg003=ctx.config.evg003_enabled(ScanScope.HOOKS),
+    )
     ctx.metrics.append(
         FileMetric(
             path=rel_path,
