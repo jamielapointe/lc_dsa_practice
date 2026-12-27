@@ -55,7 +55,7 @@ A comprehensive chronological table recording every attempted hypothesis:
   - $P(\text{candidate is equivalent within ROPE}) = Y\%$
   - $P(\text{candidate is worse than baseline}) = Z\%$
 - Reference to interactive Plotly distribution chart:
-  `file:///Users/jamie-lapointe/development/lc_dsa_practice/data/latest/<experiment>/report.html`
+  `data/latest/<experiment>/report.html` (or `file://<repo-root>/data/latest/<experiment>/report.html`)
 
 ### Section 5: Microarchitectural Analysis & Assembly Insights
 

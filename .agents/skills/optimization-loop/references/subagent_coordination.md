@@ -1,8 +1,8 @@
-# Subagent Coordination Protocols in Google Antigravity 2.34+
+# Subagent Coordination Protocols in Google Antigravity
 
 ## 1. Architectural Philosophy: Division of Cognitive Labor
 
-In Google Antigravity 2.34+ with Gemini 4 (Neon / Carbon), multi-turn optimization workflows benefit greatly from specialized subagents:
+In Google Antigravity with the latest Gemini 4 models, multi-turn optimization workflows benefit greatly from specialized subagents:
 
 1. **Context Cleanliness**: Micro-optimizing assembly/C++ kernels generates high-density code and compiler diagnostic context. Mixing this with long-form
    LaTeX/academic report writing accelerates context window degradation and compaction.
@@ -69,7 +69,7 @@ Antigravity subagents communicate via **File references** and concise **Structur
 Large artifacts (benchmark JSONs, statistical summaries, git patches, long-form reports) are **never** pasted verbatim into messages. Instead:
 
 - Data is written to designated filesystem locations (`data/latest/<experiment>/...`).
-- Messages transmit the exact absolute file paths.
+- Messages transmit portable repo-relative paths (or resolved `<repo-root>/...` paths).
 
 ### Message Schema
 
@@ -84,24 +84,24 @@ Large artifacts (benchmark JSONs, statistical summaries, git patches, long-form 
 ```text
 **Context**: Post-loop final reporting for systems::flip_bitmap_unaligned_optimized
 **Content**:
-- Telemetry: /Users/jamie-lapointe/development/lc_dsa_practice/data/latest/flip_bitmap_unaligned/telemetry.json
-- Bayesian Summary: /Users/jamie-lapointe/development/lc_dsa_practice/data/latest/flip_bitmap_unaligned/analysis.json
-- Git Diff: /Users/jamie-lapointe/development/lc_dsa_practice/data/latest/flip_bitmap_unaligned/promoted_patch.diff
-- Hypotheses Log: /Users/jamie-lapointe/development/lc_dsa_practice/data/latest/flip_bitmap_unaligned/experiment_log.json
-**Action**: Synthesize comprehensive Academic Scribe performance analysis report and write to /Users/jamie-lapointe/development/lc_dsa_practice/data/latest/flip_bitmap_unaligned/ACADEMIC_REPORT.md
+- Telemetry: <repo-root>/data/latest/flip_bitmap_unaligned/telemetry.json
+- Bayesian Summary: <repo-root>/data/latest/flip_bitmap_unaligned/analysis.json
+- Git Diff: <repo-root>/data/latest/flip_bitmap_unaligned/promoted_patch.diff
+- Hypotheses Log: <repo-root>/data/latest/flip_bitmap_unaligned/experiment_log.json
+**Action**: Synthesize comprehensive Academic Scribe performance analysis report and write to <repo-root>/data/latest/flip_bitmap_unaligned/ACADEMIC_REPORT.md
 ```
 
 ### Handoff Example: Academic Scribe -> Lead Optimizer
 
 ```text
 **Context**: Academic reporting completed
-**Content**: Report written to /Users/jamie-lapointe/development/lc_dsa_practice/data/latest/flip_bitmap_unaligned/ACADEMIC_REPORT.md. Speedup 3.42x, P(better)=99.8%, Cohen's d=2.81, zero test regressions.
+**Content**: Report written to <repo-root>/data/latest/flip_bitmap_unaligned/ACADEMIC_REPORT.md. Speedup 3.42x, P(better)=99.8%, Cohen's d=2.81, zero test regressions.
 **Action**: Review report summary, present interactive review link to user, and complete post-loop phase.
 ```
 
 ---
 
-## 4. Antigravity 2.34+ SDK Configuration Example
+## 4. Google Antigravity SDK Configuration Example
 
 ```python
 from google.antigravity import Agent, LocalAgentConfig, types
@@ -112,8 +112,8 @@ academic_scribe = types.SubagentConfig(
     description="Synthesizes academic-grade empirical performance reports from Bayesian benchmark data.",
     capabilities=types.SubagentCapabilities(
         enabled_tools=[
-            types.BuiltinTools.VIEW_FILE,
-            types.BuiltinTools.WRITE_TO_FILE,
+            types.BuiltinTools.READ_FILE,
+            types.BuiltinTools.WRITE_FILE,
             types.BuiltinTools.SEND_MESSAGE,
         ],
         agent_behavior=types.AgentBehavior.AUTONOMOUS,

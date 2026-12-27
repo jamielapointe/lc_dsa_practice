@@ -1,7 +1,7 @@
-# Rust 1.100+ & Edition 2024 Compiler Invariants
+# Rust Edition 2024 Compiler Invariants
 
-Companion reference to [mental_models.md](mental_models.md). To maintain strict alignment with this repository's toolchain (`rustc 1.100+`, `edition = "2024"`,
-`resolver = "3"`), all scaffolded and reviewed code must adhere to the syntactic and semantic invariants below.
+Companion reference to [mental_models.md](mental_models.md). To maintain strict alignment with this repository's pinned Rust toolchain (`Cargo.toml`,
+`edition = "2024"`, `resolver = "3"`), all scaffolded and reviewed code must adhere to the syntactic and semantic invariants below.
 
 ---
 
@@ -171,9 +171,9 @@ pub async fn run_hardware_pipeline(packets: &[Packet]) {
 2. **`AsyncFnMut<Args>: AsyncFnOnce<Args>`**: Invoked repeatedly, mutably modifying its captured environment (`async_call_mut`).
 3. **`AsyncFn<Args>: AsyncFnMut<Args>`**: Invoked concurrently across threads, immutably borrowing its environment (`async_call`).
 
-| Dimension | Rust Edition 2024 (`async \|\|`) | C++20 Coroutine Lambda | Python 3.15 Async Callable |
+| Dimension | Rust Edition 2024 (`async \|\|`) | C++20 Coroutine Lambda | Modern Python Async Callable |
 | :--- | :--- | :--- | :--- |
 | **Syntax** | `async \|arg: &T\| { ... }` | `[capture](const T& arg) -> Task<R> { ... }` | `async def handler(arg): ...` (no `async lambda`) |
 | **Argument Lifetime Across Await** | **Statically Verified**: Borrow checker guarantees `arg` outlives the future's completion before caller drops it. | **Unchecked Dangling Hazard**: If lambda takes `const T&`, reference dangles if caller awaits after temporary is destroyed. | **Garbage Collected**: `PyObject*` refcount incremented; no dangling pointer hazard, but GC overhead. |
 | **State Machine Allocation** | **Zero-Heap**: Unboxed, stack-allocated state machine of compile-time known `sizeof` (zero allocation). | **Heap Allocated**: Coroutine frame allocated via `operator new` unless elided by HALO/ELID compiler optimizations. | **Heap Allocated**: Every coroutine is a heap-allocated `PyGenObject` on the Python heap. |
-| **Thread-Safety Proof** | Enforced at compile time via `Send` / `Sync` bounds on the closure and its returned future. | Developer-audited; data races and use-after-free across resumption points trigger undefined behavior. | GIL-dependent (free-threaded Python 3.15t requires explicit locks for shared mutable state). |
+| **Thread-Safety Proof** | Enforced at compile time via `Send` / `Sync` bounds on the closure and its returned future. | Developer-audited; data races and use-after-free across resumption points trigger undefined behavior. | GIL-dependent (free-threaded Python builds require explicit locks for shared mutable state). |

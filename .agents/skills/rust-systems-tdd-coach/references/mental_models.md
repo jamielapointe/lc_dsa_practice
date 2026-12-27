@@ -1,14 +1,14 @@
-# Mental Models & Systems Delta Guide (C++20/23, ISO C23 & Python 3.15)
+# Mental Models & Systems Delta Guide (C++20/23, ISO C23 & Modern Python)
 
 An architectural guide for senior systems architects, kernel engineers, and C/C++ veterans transitioning to modern Rust. This document bypasses introductory
-programming concepts and maps Rust's memory management, type system, vtables, pinning, and error handling directly to C++20/23, ISO C23, Python 3.15 internals,
-LLVM IR, and hardware execution models. For Rust 1.100+ and Edition 2024 syntactic/compiler invariants, see [edition_2024.md](edition_2024.md).
+programming concepts and maps Rust's memory management, type system, vtables, pinning, and error handling directly to C++20/23, ISO C23, modern Python
+internals, LLVM IR, and hardware execution models. For Rust Edition 2024 syntactic/compiler invariants, see [edition_2024.md](edition_2024.md).
 
 ---
 
 ## 1. High-Level Systems Comparison Matrix
 
-| Mechanic | Rust 1.100+ & Edition 2024 | C++20/23 Mental Model | Python 3.15 Mental Model | Low-Level Systems & Hardware Reality |
+| Mechanic | Rust (Edition 2024) | C++20/23 Mental Model | Modern Python Mental Model | Low-Level Systems & Hardware Reality |
 | :--- | :--- | :--- | :--- | :--- |
 | **Move Semantics** | Bitwise `memcpy` destructive move. Source statically dead in compiler CFG. | Non-destructive `std::move`. Source left in valid-but-unspecified state; destructor `~T()` still runs. | Name rebinding (`y = x`). Increments `ob_refcnt`. No byte moving. | Register copy or stack `memcpy(sizeof(T))`. Caller skips destructor invocation for source binding. |
 | **Aliasing & Borrows** | Compile-time aliasing XOR mutability: `(&mut T)` XOR `(&T, &T, ...)`. | Unrestricted pointer aliasing. Requires manual `__restrict__` qualifiers. | Pervasive reference aliasing. All mutable bindings alias identical heap `PyObject`. | `&T` emits LLVM `readonly`. `&mut T` emits LLVM `noalias`, allowing CPU register caching across calls. |
@@ -43,7 +43,7 @@ Rust Destructive Move (Bitwise memcpy):
       +--> Only Dest Binding runs Drop at scope exit.
 ```
 
-In Rust 1.100+, moves are **destructive by default**:
+In Rust (Edition 2024), moves are **destructive by default**:
 
 1. **Bitwise Bit Copy**: The compiler emits a bitwise copy (`memcpy` of `size_of::<T>()` bytes) from the source memory slot to the destination memory slot.
 2. **Static Invalidation**: The borrow checker statically marks the source identifier as uninitialized/dead in the control-flow graph (CFG). Any subsequent
@@ -295,5 +295,5 @@ This mirrors C++23 `std::expected<T, E>`, providing seamless conversion via `Fro
 
 ---
 
-See [Rust 1.100+ & Edition 2024 Compiler Invariants](edition_2024.md) for `unsafe extern "C"`, `#[unsafe(no_mangle)]`, `#![deny(unsafe_op_in_unsafe_fn)]`,
+See [Rust Edition 2024 Compiler Invariants](edition_2024.md) for `unsafe extern "C"`, `#[unsafe(no_mangle)]`, `#![deny(unsafe_op_in_unsafe_fn)]`,
 `use<..>`, `LazyLock`, `&raw const` / `&raw mut`, and native `async ||` closures.
