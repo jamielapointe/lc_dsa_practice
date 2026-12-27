@@ -23,7 +23,7 @@ touching Ada/SPARK files:
   - Active learner exercises scaffolded by `/spark-tdd-coach` (`pixi run spark-practice`) MUST target gitignored
     `.agents/scratch/spark_practice/<slug>/` so red-phase anti-spoiler stubs never break root CI gates.
   - Register `spark-practice` exclusively via `.agents/plugins/spark-practice/plugin.json` (never recreate duplicate
-    `.agents/skills.json` or `.agents/rules/spark-safety.md` files).
+    `skills.json` manifests or a workspace-local `spark-safety.md` rule).
 - **Out-of-Tree Bare-Metal ARM64 PL011 MMIO Kata (`examples/ada/baremetal_uart_mmio/`)**:
   - **MIT Zero-Copyleft Invariant**: **NEVER** check FSF `GPL-3.0-or-later` GNAT runtime sources (`rts/src/*`,
     `system.ads`, `s-*.ad*`, `a-*.ad*`) into git. The bare-metal ARM64 build script synthesizes its minimal

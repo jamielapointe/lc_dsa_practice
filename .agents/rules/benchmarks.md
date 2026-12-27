@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: Apply when creating, modifying, or running Google Benchmark suites, Bayesian BEST + ROPE analysis scripts, benchmark telemetry notebooks, or performance optimization experiments.
+description: Apply when creating, modifying, or running Google Benchmark suites, Bayesian BEST + ROPE analysis scripts, benchmark telemetry notebooks, or performance optimization experiments. Do NOT use for unit tests, general C++/Rust/Python feature work, or GitHub Actions CI changes.
 ---
 
 # Systems Benchmarks & Bayesian Optimization Rules
@@ -23,7 +23,7 @@ description: Apply when creating, modifying, or running Google Benchmark suites,
 
 - Runner and statistical scripts in `scripts/benchmarks/` (`run_benchmark.py`, `bayesian_compare.py`, `host_tuner.py`) use `cyclopts`, `structlog`, `polars`,
   `arviz-stats`, and Plotly HTML/Markdown reporting.
-- Interactive telemetry exploration lives in `notebooks/benchmark_telemetry_explorer.py` (Marimo `0.25.2+`; validate via `pixi run notebook-check`,
+- Interactive telemetry exploration lives in `notebooks/benchmark_telemetry_explorer.py` (Marimo; validate via `pixi run notebook-check`,
   `/marimo-pro`, `/marimo-pair`).
 - **Baseline promotion gate**: promote a candidate optimization only when Kruschke's Bayesian BEST achieves $P(\text{better}) \ge 0.95$ with ROPE (default 2%),
   100% of unit tests pass with zero regressions, and `pixi run pre-commit` passes cleanly.

@@ -13,7 +13,8 @@ globs: "src/include/interop/**/*, src/cpp/interop/**/*, src/rust/interop/**/*, t
 
 ## Hermetic Toolchain & Bootstrap
 
-- `scripts/crubit/bootstrap_crubit.py` pins Crubit commit `b7805b5d09574033ec3144d59715a539a4f652b0` and Rust `1.100.0` + `rustc-dev` under `build/crubit/`.
+- `scripts/crubit/bootstrap_crubit.py` provisions the pinned Crubit commit and matching Rust + `rustc-dev` toolchain under `build/crubit/` (pins maintained in
+  that script and `pixi.toml`).
 - Keep `RUSTC_BOOTSTRAP=1` scoped strictly to Crubit generators and interop Cargo invocations — never export it globally or for root workspace crates.
 
 ## Isolation & Binding Invariants

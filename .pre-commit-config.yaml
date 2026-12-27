@@ -163,6 +163,13 @@ repos:
         language: system
         pass_filenames: false
 
+      - id: agentic-hygiene
+        name: Antigravity evergreen agentic hygiene check (pixi)
+        entry: pixi run check-agentic-hygiene
+        files: ^(AGENTS\.md|GEMINI\.md|pyproject\.toml|pixi\.toml|\.agents/.*|scripts/ci/check_agentic_hygiene\.py)$
+        language: system
+        pass_filenames: false
+
       - id: actionlint
         name: Lint GitHub Actions workflows (actionlint)
         entry: pixi run actionlint
