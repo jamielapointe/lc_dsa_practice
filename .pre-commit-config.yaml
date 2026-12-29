@@ -23,7 +23,7 @@ repos:
       - id: check-yaml
       - id: check-toml
       - id: check-json
-        exclude: '(^|/)tsconfig.*\.json$|\.jsonc$'
+        exclude: '(^|/)tsconfig.*\.json$|\.json[c5]$'
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ['--maxkb=1024']
@@ -77,7 +77,7 @@ repos:
     rev: 88dfc0201aa5901aa8ff29bc6238e6f244fba19c # frozen: 45.57.0
     hooks:
       - id: renovate-config-validator
-        files: '^renovate\.jsonc?$'
+        files: '^renovate\.json[c5]?$'
 
   # ---------------------------------------------------------------------------
   # 6. Secret Scanning (gitleaks v8.30.1)

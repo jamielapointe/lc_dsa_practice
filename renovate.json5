@@ -14,9 +14,8 @@
     "before 6am on monday"
   ],
   "minimumReleaseAge": "3 days",
-  "dependencyDashboard": {
-    "enabled": true
-  },
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 10,
   "labels": [
     "dependencies"
   ],
@@ -30,6 +29,12 @@
   "pixi": {
     "enabled": true
   },
+  "pep723": {
+    "managerFilePatterns": [
+      "/^scripts/.*\\.py$/",
+      "/^notebooks/.*\\.py$/"
+    ]
+  },
   "lockFileMaintenance": {
     "enabled": true,
     "minimumReleaseAge": null,
@@ -42,6 +47,21 @@
   "ignorePaths": [
     "examples/interop/**",
     "test/rust/interop/**"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track Alire CLI (alr) version pinned in setup-alire workflow step",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yml$/"
+      ],
+      "matchStrings": [
+        "uses:\\s*alire-project/setup-alire@\\S+[^\\n]*\\n\\s+with:\\n\\s+version:\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "alire-project/alire",
+      "extractVersionTemplate": "^v?(?<version>.*)$"
+    }
   ],
 
   // ===========================================================================
@@ -72,6 +92,20 @@
       ],
       "groupName": "pre-commit hooks",
       "groupSlug": "pre-commit-hooks"
+    },
+    {
+      "description": "Reduce high-churn renovatebot/pre-commit-hooks updates to a monthly pull request",
+      "matchManagers": [
+        "pre-commit"
+      ],
+      "matchPackageNames": [
+        "renovatebot/pre-commit-hooks"
+      ],
+      "groupName": "renovate pre-commit hook",
+      "groupSlug": "renovate-pre-commit-hook",
+      "schedule": [
+        "before 6am on the first day of the month"
+      ]
     },
     {
       "description": "Group Pixi conda, PyPI, and PEP 723 minor and patch dependency updates into a single weekly pull request",

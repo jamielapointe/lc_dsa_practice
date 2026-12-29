@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "cyclopts>=5.5.0",
+#     "cyclopts>=5.10.0",
 #     "httpx>=0.28.1",
 #     "structlog>=26.1.0",
 # ]

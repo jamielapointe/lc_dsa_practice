@@ -17,6 +17,7 @@ This guide covers the development workflow, security policies, dependency mainte
 2. **Pre-commit verification**: `prek` hooks enforce formatting, static analysis, secret scanning, and workflow security:
 
    ```bash
+   pixi run install-hooks   # install prek Git pre-commit hook shim and prepare hook envs
    pixi run pre-commit      # runs prek over the full repository
    ```
 
@@ -112,13 +113,14 @@ This guide covers the development workflow, security policies, dependency mainte
 
 4. **Security linters**: workflows are validated by `actionlint` and `zizmor` locally and in CI.
 
-5. **Branch ruleset & isolated CI caching**: `.github/workflows/ci.yml` runs the 17 required ruleset check runs across pull requests targeting `main`,
+5. **Branch ruleset & isolated CI caching**: `.github/workflows/ci.yml` runs the 20 required ruleset check runs across pull requests targeting `main`,
    `feat/**`, and `fix/**` (enabling stacked PR CI). `actions/cache` keys strictly isolate `build/.ccache` per build/sanitizer flavor (`release`, `coverage`,
    `asan`, `ubsan`, `tsan`, `crubit` with `CCACHE_BASEDIR` and `CCACHE_NOHASHDIR=true`), separate `cargo-test-` vs. `cargo-cov-` `build/cargo` caches so
    `cargo-llvm-cov` flags never thrash regular builds, and cache `build/miri` and `build/crubit` artifacts independently.
 
 ## Automated dependency maintenance
 
-Renovate (`renovate.jsonc`) opens grouped pull requests before 6:00 AM on Mondays (Pacific): `github-actions`,
-`pre-commit-hooks`, `pixi-dependencies`, `cargo-dependencies`, and weekly `lockFileMaintenance` (`pixi.lock`). Check the Dependency
-Dashboard issue for pending updates and verify all CI matrix jobs before merging.
+Renovate (`renovate.json5`) opens grouped pull requests before 6:00 AM on Mondays (Pacific): `github-actions`,
+`pre-commit-hooks` (with `renovatebot/pre-commit-hooks` split to monthly `renovate-pre-commit-hook`), `pixi-dependencies` (including PEP 723 scripts),
+`cargo-dependencies`, and weekly `lockFileMaintenance` (`pixi.lock`). Check the Dependency Dashboard issue for pending updates and verify all CI matrix jobs
+before merging.
