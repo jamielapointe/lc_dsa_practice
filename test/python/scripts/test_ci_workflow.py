@@ -1,17 +1,21 @@
-"""Regression test suite for GitHub Actions Continuous Integration workflow (.github/workflows/ci.yml).
+"""Regression test suite for GitHub Actions CI and security workflows.
 
-Verifies that `.github/workflows/ci.yml` preserves repository ruleset, supply-chain,
+Verifies that `.github/workflows/ci.yml`, `.github/workflows/scorecard.yml`, and
+`.github/workflows/codeql.yml` preserve repository ruleset, supply-chain,
 cache-isolation, and verification-gate invariants:
-- Expands to all 17 workflow check-run names enforced on `main` under ruleset 24262696
-  plus the 3-OS `SPARK Katas` matrix check runs (20 total, with retired Go CI jobs pruned).
+- `ci.yml` expands to all 20 workflow check-run names enforced on `main` under
+  ruleset 24262696 (including the 3-OS `SPARK Katas` matrix, with retired Go CI
+  jobs pruned).
 - Triggers pull-request CI on `main`, `feat/**`, and `fix/**` to validate stacked PRs.
-- Enforces `permissions: contents: read`, `persist-credentials: false`, and 40-char
+- Enforces least-privilege `permissions`, `persist-credentials: false`, and 40-char
   commit SHA pinning (with version comments) on every `uses:` directive.
 - Isolates `build/.ccache`, `build/cargo`, and `build/miri` cache keys and
   `restore-keys` by runner OS, architecture, and build/instrumentation flavor to
   prevent cache poisoning.
 - Wires `pixi run audit`, `pixi run cpp-systems-no-rtti`, and `pixi run miri-systems`
   while keeping C++ benchmarks local-only.
+- Verifies `scorecard.yml` uploads SARIF results to GitHub Code Scanning and
+  `codeql.yml` scans `actions`, `c-cpp`, `python`, and `rust` with SHA-pinned actions.
 """
 
 import itertools
@@ -25,42 +29,54 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+SCORECARD_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "scorecard.yml"
+CODEQL_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "codeql.yml"
+SECURITY_POLICY_PATH = REPO_ROOT / "SECURITY.md"
 
 EXPECTED_CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-SHA_PINNED_USES_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
+SHA_PINNED_USES_RE = re.compile(
+    r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*@[0-9a-f]{40}$"
+)
 USES_COMMENT_LINE_RE = re.compile(
-    r"^\s*(?:-\s*)?uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}\s+#\s+\S+"
+    r"^\s*(?:-\s*)?uses:\s*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*@[0-9a-f]{40}\s+#\s+\S+"
 )
 MATRIX_VAR_RE = re.compile(r"\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}")
 
-REQUIRED_RULESET_CHECK_RUN_CONTEXTS = frozenset({
-    "Lint & Hygiene",
-    "Python Tests (ubuntu-latest)",
-    "Python Tests (ubuntu-24.04-arm)",
-    "Python Tests (macos-latest)",
-    "C++ Tests (ubuntu-latest)",
-    "C++ Tests (ubuntu-24.04-arm)",
-    "C++ Tests (macos-latest)",
-    "C++ Coverage (ubuntu-latest)",
-    "Sanitizers (asan)",
-    "Sanitizers (ubsan)",
-    "Sanitizers (tsan)",
-    "Rust Tests (ubuntu-latest)",
-    "Rust Tests (ubuntu-24.04-arm)",
-    "Rust Tests (macos-latest)",
-    "Rust Coverage (ubuntu-latest)",
-    "Crubit Interop (ubuntu-latest)",
-    "Crubit Interop (macos-latest)",
-})
 SPARK_KATAS_CHECK_RUN_CONTEXTS = frozenset({
     "SPARK Katas (ubuntu-latest)",
     "SPARK Katas (ubuntu-24.04-arm)",
     "SPARK Katas (macos-latest)",
 })
-EXPECTED_CHECK_RUN_CONTEXTS = (
-    REQUIRED_RULESET_CHECK_RUN_CONTEXTS | SPARK_KATAS_CHECK_RUN_CONTEXTS
+REQUIRED_RULESET_CHECK_RUN_CONTEXTS = (
+    frozenset({
+        "Lint & Hygiene",
+        "Python Tests (ubuntu-latest)",
+        "Python Tests (ubuntu-24.04-arm)",
+        "Python Tests (macos-latest)",
+        "C++ Tests (ubuntu-latest)",
+        "C++ Tests (ubuntu-24.04-arm)",
+        "C++ Tests (macos-latest)",
+        "C++ Coverage (ubuntu-latest)",
+        "Sanitizers (asan)",
+        "Sanitizers (ubsan)",
+        "Sanitizers (tsan)",
+        "Rust Tests (ubuntu-latest)",
+        "Rust Tests (ubuntu-24.04-arm)",
+        "Rust Tests (macos-latest)",
+        "Rust Coverage (ubuntu-latest)",
+        "Crubit Interop (ubuntu-latest)",
+        "Crubit Interop (macos-latest)",
+    })
+    | SPARK_KATAS_CHECK_RUN_CONTEXTS
 )
+EXPECTED_CHECK_RUN_CONTEXTS = REQUIRED_RULESET_CHECK_RUN_CONTEXTS
 EXPECTED_CHECK_RUN_COUNT = len(EXPECTED_CHECK_RUN_CONTEXTS)
+EXPECTED_CODEQL_BUILD_MODES: dict[str, str] = {
+    "actions": "none",
+    "c-cpp": "manual",
+    "python": "none",
+    "rust": "none",
+}
 
 EXPECTED_CCACHE_FLAVORS: dict[str, tuple[str, ...]] = {
     "cpp-tests": ("release",),
@@ -524,7 +540,7 @@ class TestContinuousIntegrationWorkflow:
     """Verifies live `.github/workflows/ci.yml` structure, caches, and gates."""
 
     def test_preserves_required_ruleset_check_run_contexts(self) -> None:
-        """Verify ci.yml emits all 17 required ruleset check runs + 3 SPARK Katas runs."""
+        """Verify ci.yml emits all 20 required ruleset check runs (including SPARK Katas)."""
         raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
         workflow = _load_workflow(raw_yaml)
         jobs = _get_jobs(workflow)
@@ -540,8 +556,8 @@ class TestContinuousIntegrationWorkflow:
             f"Duplicate check-run names: {expanded}"
         )
         expanded_set = frozenset(expanded)
-        assert expanded_set >= REQUIRED_RULESET_CHECK_RUN_CONTEXTS
-        assert expanded_set == EXPECTED_CHECK_RUN_CONTEXTS
+        assert expanded_set >= SPARK_KATAS_CHECK_RUN_CONTEXTS
+        assert expanded_set == REQUIRED_RULESET_CHECK_RUN_CONTEXTS
 
     def test_triggers_pull_request_ci_on_stacked_feature_and_fix_branches(self) -> None:
         """Verify pull_request.branches covers main, feat/**, and fix/** stacks."""
@@ -697,3 +713,221 @@ class TestWorkflowValidatorBoundaryCases:
         workflow = _load_workflow(raw_yaml)
         with pytest.raises(ValueError, match="rust-coverage Cargo cache"):
             validate_cache_isolation(workflow)
+
+    def test_accepts_sha_pinned_subpath_action_and_rejects_tag_ref(self) -> None:
+        """Accept SHA-pinned subpath actions like codeql-action and reject tag refs."""
+        good_yaml = (
+            "name: Security\n"
+            "on: [push]\n"
+            "jobs:\n"
+            "  scan:\n"
+            "    name: Scan\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - name: Upload SARIF\n"
+            "        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7\n"
+        )
+        validate_uses_pinning(good_yaml, _load_workflow(good_yaml))
+
+        bad_yaml = good_yaml.replace(
+            "@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7",
+            "@v4.39.7",
+        )
+        with pytest.raises(ValueError, match="40-char SHA"):
+            validate_uses_pinning(bad_yaml, _load_workflow(bad_yaml))
+
+
+def _assert_checkout_disables_credentials(workflow: dict[str, object]) -> None:
+    """Verifies every `actions/checkout` step disables persisted credentials.
+
+    Args:
+        workflow: Parsed top-level workflow mapping.
+    """
+    for job_id, job in _get_jobs(workflow).items():
+        for step in _get_steps(job, job_id):
+            uses = step.get("uses")
+            if isinstance(uses, str) and uses.startswith("actions/checkout@"):
+                with_cfg = _as_str_dict(
+                    step.get("with"),
+                    f"jobs.{job_id} checkout with",
+                )
+                assert with_cfg.get("persist-credentials") is False, (
+                    f"jobs.{job_id} checkout must set persist-credentials: false"
+                )
+
+
+def _extract_codeql_action_sha(steps: list[dict[str, object]], subpath: str) -> str:
+    """Returns the 40-char commit SHA for a `github/codeql-action/<subpath>` step.
+
+    Args:
+        steps: Ordered workflow job step mappings.
+        subpath: CodeQL action sub-action (`init`, `analyze`, or `upload-sarif`).
+
+    Returns:
+        Pinned 40-character hexadecimal commit SHA.
+    """
+    prefix = f"github/codeql-action/{subpath}@"
+    matches = [
+        uses.removeprefix(prefix)
+        for step in steps
+        if isinstance((uses := step.get("uses")), str) and uses.startswith(prefix)
+    ]
+    assert len(matches) == 1, (
+        f"Expected exactly one {prefix}<sha> step, got {matches!r}"
+    )
+    return matches[0]
+
+
+@pytest.mark.unit
+class TestSecurityWorkflows:
+    """Verifies live `.github/workflows/scorecard.yml`, `codeql.yml`, and `SECURITY.md`."""
+
+    def test_scorecard_workflow_uploads_sarif_and_pins_actions(self) -> None:
+        """Verify scorecard.yml is SHA-pinned and uploads SARIF to Code Scanning."""
+        raw_yaml = SCORECARD_WORKFLOW_PATH.read_text(encoding="utf-8")
+        workflow = _load_workflow(raw_yaml)
+
+        assert _as_str_dict(workflow.get("permissions"), "scorecard.permissions") == {}
+        validate_uses_pinning(raw_yaml, workflow)
+        _assert_checkout_disables_credentials(workflow)
+
+        jobs = _get_jobs(workflow)
+        analysis = jobs["analysis"]
+        job_perms = _as_str_dict(
+            analysis.get("permissions"),
+            "scorecard.jobs.analysis.permissions",
+        )
+        assert job_perms.get("security-events") == "write"
+
+        steps = _get_steps(analysis, "analysis")
+        _extract_codeql_action_sha(steps, "upload-sarif")
+
+        upload_steps = [
+            step
+            for step in steps
+            if isinstance(step.get("uses"), str)
+            and str(step.get("uses")).startswith("github/codeql-action/upload-sarif@")
+        ]
+        assert len(upload_steps) == 1
+        upload_step = upload_steps[0]
+        assert upload_step.get("if") == "always()"
+        upload_with = _as_str_dict(
+            upload_step.get("with"),
+            "scorecard upload-sarif with",
+        )
+        assert upload_with.get("sarif_file") == "results.sarif"
+
+    def test_codeql_workflow_triggers_permissions_and_matrix(self) -> None:
+        """Verify codeql.yml triggers, minimal permissions, concurrency, and matrix."""
+        raw_yaml = CODEQL_WORKFLOW_PATH.read_text(encoding="utf-8")
+        workflow = _load_workflow(raw_yaml)
+
+        assert _as_str_dict(workflow.get("permissions"), "codeql.permissions") == {}
+        validate_uses_pinning(raw_yaml, workflow)
+        _assert_checkout_disables_credentials(workflow)
+
+        on_cfg = _as_str_dict(workflow.get("on"), "codeql.on")
+        push_cfg = _as_str_dict(on_cfg.get("push"), "codeql.on.push")
+        pr_cfg = _as_str_dict(on_cfg.get("pull_request"), "codeql.on.pull_request")
+        assert push_cfg.get("branches") == ["main"]
+        assert pr_cfg.get("branches") == ["main", "feat/**", "fix/**"]
+
+        schedule = on_cfg.get("schedule")
+        assert isinstance(schedule, list)
+        assert len(cast("list[object]", schedule)) >= 1
+        assert "workflow_dispatch" in on_cfg
+
+        concurrency = _as_str_dict(workflow.get("concurrency"), "codeql.concurrency")
+        assert concurrency.get("cancel-in-progress") == (
+            "${{ github.ref != 'refs/heads/main' }}"
+        )
+
+        analyze = _get_jobs(workflow)["analyze"]
+        assert analyze.get("runs-on") == "ubuntu-latest"
+        assert isinstance(analyze.get("timeout-minutes"), int)
+        job_perms = _as_str_dict(
+            analyze.get("permissions"),
+            "codeql.jobs.analyze.permissions",
+        )
+        assert job_perms == {
+            "security-events": "write",
+            "contents": "read",
+            "actions": "read",
+        }
+
+        strategy = _as_str_dict(analyze.get("strategy"), "codeql.jobs.analyze.strategy")
+        assert strategy.get("fail-fast") is False
+        matrix = _as_str_dict(
+            strategy.get("matrix"),
+            "codeql.jobs.analyze.strategy.matrix",
+        )
+        raw_include = matrix.get("include")
+        assert isinstance(raw_include, list)
+        include_entries = [
+            _as_str_dict(entry, f"codeql.matrix.include[{idx}]")
+            for idx, entry in enumerate(cast("list[object]", raw_include))
+        ]
+        observed_modes = {
+            str(entry["language"]): str(entry["build-mode"])
+            for entry in include_entries
+        }
+        assert observed_modes == EXPECTED_CODEQL_BUILD_MODES
+
+    def test_codeql_workflow_pins_actions_and_manual_cpp_build(self) -> None:
+        """Verify codeql.yml pins CodeQL actions consistently and builds C/C++ cleanly."""
+        raw_yaml = CODEQL_WORKFLOW_PATH.read_text(encoding="utf-8")
+        steps = _get_steps(_get_jobs(_load_workflow(raw_yaml))["analyze"], "analyze")
+
+        init_sha = _extract_codeql_action_sha(steps, "init")
+        analyze_sha = _extract_codeql_action_sha(steps, "analyze")
+        scorecard_raw = SCORECARD_WORKFLOW_PATH.read_text(encoding="utf-8")
+        scorecard_steps = _get_steps(
+            _get_jobs(_load_workflow(scorecard_raw))["analysis"],
+            "analysis",
+        )
+        upload_sarif_sha = _extract_codeql_action_sha(scorecard_steps, "upload-sarif")
+        assert init_sha == analyze_sha == upload_sarif_sha
+
+        init_step = next(
+            step
+            for step in steps
+            if isinstance(step.get("uses"), str)
+            and str(step.get("uses")).startswith("github/codeql-action/init@")
+        )
+        init_with = _as_str_dict(init_step.get("with"), "codeql init with")
+        assert init_with.get("queries") == "security-extended"
+
+        pixi_steps = [
+            step
+            for step in steps
+            if isinstance(step.get("uses"), str)
+            and str(step.get("uses")).startswith("prefix-dev/setup-pixi@")
+        ]
+        assert len(pixi_steps) == 1
+        pixi_with = _as_str_dict(pixi_steps[0].get("with"), "codeql setup-pixi with")
+        assert pixi_with.get("locked") is True
+
+        build_steps = [
+            step
+            for step in steps
+            if "run" in step and "cmake --build --preset ci-debug" in str(step["run"])
+        ]
+        assert len(build_steps) == 1
+        build_step = build_steps[0]
+        build_env = _as_str_dict(build_step.get("env"), "codeql c-cpp build env")
+        assert build_env.get("CCACHE_DISABLE") == "1"
+        build_cmd = str(build_step["run"])
+        assert "pixi run cmake --preset ci-debug" in build_cmd
+        assert "ctest" not in build_cmd
+        assert "BUILD_BENCHMARKS" not in raw_yaml
+
+    def test_security_policy_document_exists_with_advisory_link(self) -> None:
+        """Verify root SECURITY.md exists with private advisory reporting and timelines."""
+        assert SECURITY_POLICY_PATH.is_file(), "Root SECURITY.md must exist"
+        text = SECURITY_POLICY_PATH.read_text(encoding="utf-8")
+        assert (
+            "https://github.com/jamielapointe/lc_dsa_practice/security/advisories/new"
+            in text
+        )
+        assert "vulnerability" in text.lower()
+        assert "disclosure" in text.lower()
