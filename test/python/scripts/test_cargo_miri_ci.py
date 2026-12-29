@@ -272,10 +272,10 @@ def test_pixi_tasks_and_pinned_nightly_specs() -> None:
     """Verifies pixi.toml task contracts and pinned nightly SHA-256 specs across 3 triples."""
     pixi_data = tomllib.loads((REPO_ROOT / "pixi.toml").read_text(encoding="utf-8"))
     tasks = pixi_data["tasks"]
-    assert (
-        tasks["audit"]
-        == "deptry . && pip-audit --skip-editable && python scripts/ci/audit_cargo.py"
-    )
+    assert tasks["audit"] == {
+        "cmd": "deptry . && pip-audit --skip-editable && mise exec -- python scripts/ci/audit_cargo.py",
+        "depends-on": ["tools-bootstrap"],
+    }
     assert tasks["miri-systems"] == "python scripts/ci/run_miri.py"
     assert tasks["cpp-systems-no-rtti"] == "cmake --workflow --preset systems-no-rtti"
 

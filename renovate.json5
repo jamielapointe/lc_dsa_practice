@@ -29,6 +29,9 @@
   "pixi": {
     "enabled": true
   },
+  "mise": {
+    "enabled": true
+  },
   "pep723": {
     "managerFilePatterns": [
       "/^scripts/.*\\.py$/",
@@ -132,6 +135,30 @@
       ],
       "groupName": "cargo dependencies",
       "groupSlug": "cargo-dependencies"
+    },
+    {
+      "description": "Override Renovate mise aqua monorepo tag extraction for rustsec/rustsec cargo-audit/v* tags",
+      "matchManagers": [
+        "mise"
+      ],
+      "matchPackageNames": [
+        "rustsec/rustsec/cargo-audit"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "rustsec/rustsec",
+      "extractVersion": "^cargo-audit/v(?<version>.*)$"
+    },
+    {
+      "description": "Group mise minor and patch CLI tool updates into a single weekly pull request",
+      "matchManagers": [
+        "mise"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "mise cli tools",
+      "groupSlug": "mise-cli-tools"
     }
   ]
 }

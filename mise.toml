@@ -1,0 +1,16 @@
+[settings]
+lockfile = true
+locked = true
+locked_require_checksum = true
+locked_verify_provenance = false
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+minimum_release_age = "3d"
+github_attestations = true
+
+[settings.aqua]
+github_attestations = true
+
+[tools]
+"aqua:rustsec/rustsec/cargo-audit" = "0.23.0"
+"aqua:EmbarkStudios/cargo-deny" = "0.22.3"
+"aqua:taiki-e/cargo-llvm-cov" = "0.9.4"
