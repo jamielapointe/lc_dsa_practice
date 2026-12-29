@@ -52,29 +52,29 @@ repos:
         pass_filenames: true
 
   # ---------------------------------------------------------------------------
-  # 3. C++ Formatting (Google Style Guide, clang-format 23.1.5)
+  # 3. C++ Formatting (Google Style Guide, clang-format 23.1.8)
   # ---------------------------------------------------------------------------
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: ce4bd7270237e95464b37d808b942f02785192c4 # frozen: v23.1.5
+    rev: 83fd2c08b5d8d02b304bb024983c775927ca13b3 # frozen: v23.1.8
     hooks:
       - id: clang-format
         types_or: [c++, c]
 
   # ---------------------------------------------------------------------------
-  # 4. Markdown Formatting & Linting (rumdl v0.3.10)
+  # 4. Markdown Formatting & Linting (rumdl v0.4.4)
   # ---------------------------------------------------------------------------
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: f7e6fa466cc81d217cebd9725d3cabd2a98b9cf7 # frozen: v0.4.0
+    rev: c3baf6bc5df5077455e9d9fc82f185a8c3b54fd7 # frozen: v0.4.4
     hooks:
       - id: rumdl-check
         args: [--fix]
       - id: rumdl-fmt
 
   # ---------------------------------------------------------------------------
-  # 5. Renovate Config Validation (renovatebot 45.9.1)
+  # 5. Renovate Config Validation (renovatebot 45.57.0)
   # ---------------------------------------------------------------------------
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 45a7ec9b9eae31cf6fb5e96150c384cb7bd0fbc2 # frozen: 45.23.0
+    rev: 88dfc0201aa5901aa8ff29bc6238e6f244fba19c # frozen: 45.57.0
     hooks:
       - id: renovate-config-validator
         files: '^renovate\.jsonc?$'

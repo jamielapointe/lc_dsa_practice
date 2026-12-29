@@ -31,9 +31,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -73,9 +73,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -113,9 +113,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -149,9 +149,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -189,9 +189,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -227,9 +227,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -271,9 +271,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -321,9 +321,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
@@ -383,7 +383,7 @@ jobs:
             alire-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Setup Alire (alr)
-        uses: alire-project/setup-alire@fc4c8ce471aa30b3af0d39ce15add1ee9eaf28f2 # v6.0.0
+        uses: alire-project/setup-alire@7722fe52c9265b4b20b97e21872cf88cf697d249 # v6.1.0
         with:
           version: "2.1.1"
           toolchain: "gnat_native gprbuild"
@@ -397,9 +397,9 @@ jobs:
           fi
 
       - name: Setup Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
-          pixi-version: v0.86.0
+          pixi-version: v0.87.0
           cache: true
           locked: true
 
