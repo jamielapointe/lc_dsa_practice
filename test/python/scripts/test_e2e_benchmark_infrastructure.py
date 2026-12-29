@@ -201,7 +201,13 @@ class TestTier1FeatureCoverage:
         assert "scipy =" in content
 
         pixi_data = tomllib.loads(content)
-        pypi_deps = pixi_data.get("pypi-dependencies", {})
+        pypi_deps: dict[str, object] = dict(pixi_data.get("pypi-dependencies", {}))
+        for feat in pixi_data.get("feature", {}).values():
+            if isinstance(feat, dict):
+                feat_map = cast("dict[str, object]", feat)
+                feat_pypi = feat_map.get("pypi-dependencies")
+                if isinstance(feat_pypi, dict):
+                    pypi_deps.update(cast("dict[str, object]", feat_pypi))
         editable = pypi_deps.get("lc-dsa-practice")
         assert isinstance(editable, dict)
         editable_map = cast("dict[str, object]", editable)

@@ -34,6 +34,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: default
           cache: true
           locked: true
 
@@ -91,6 +92,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: default
           cache: true
           locked: true
 
@@ -131,6 +133,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-cpp
           cache: true
           locked: true
 
@@ -143,10 +146,10 @@ jobs:
             ccache-${{ runner.os }}-${{ runner.arch }}-release-
 
       - name: Configure, build, and test (release)
-        run: pixi run cpp-release
+        run: pixi run -e ci-cpp cpp-release
 
       - name: Verify systems C++23 -fno-exceptions -fno-rtti gate
-        run: pixi run cpp-systems-no-rtti
+        run: pixi run -e ci-cpp cpp-systems-no-rtti
 
   cpp-coverage:
     name: C++ Coverage (ubuntu-latest)
@@ -167,6 +170,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-cpp
           cache: true
           locked: true
 
@@ -179,7 +183,7 @@ jobs:
             ccache-${{ runner.os }}-${{ runner.arch }}-coverage-
 
       - name: Build, test, and enforce C++ line coverage (>= 85%)
-        run: pixi run cov-cpp
+        run: pixi run -e ci-cpp cov-cpp
 
   sanitizers:
     name: Sanitizers (${{ matrix.preset }})
@@ -207,6 +211,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-cpp
           cache: true
           locked: true
 
@@ -221,7 +226,7 @@ jobs:
       - name: Run ${{ matrix.preset }} workflow
         env:
           PRESET: ${{ matrix.preset }}
-        run: pixi run cmake --workflow --preset "$PRESET"
+        run: pixi run -e ci-cpp cmake --workflow --preset "$PRESET"
 
   rust-tests:
     name: Rust Tests (${{ matrix.os }})
@@ -245,6 +250,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-rust
           cache: true
           locked: true
 
@@ -269,10 +275,10 @@ jobs:
             miri-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Run Rust test suite
-        run: pixi run test-rust
+        run: pixi run -e ci-rust test-rust
 
       - name: Run Miri unsafe verification on systems crate
-        run: pixi run miri-systems
+        run: pixi run -e ci-rust miri-systems
 
   rust-coverage:
     name: Rust Coverage (ubuntu-latest)
@@ -289,6 +295,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-rust
           cache: true
           locked: true
 
@@ -315,7 +322,7 @@ jobs:
       - name: Build, test, and enforce Rust line coverage (>= 85%)
         env:
           MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pixi run cov-rust --lcov --output-path lcov.info
+        run: pixi run -e ci-rust cov-rust --lcov --output-path lcov.info
 
       - name: Upload coverage artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -349,6 +356,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-cpp
           cache: true
           locked: true
 
@@ -367,19 +375,19 @@ jobs:
           key: crubit-${{ runner.os }}-${{ runner.arch }}-b7805b5d09574033ec3144d59715a539a4f652b0-${{ hashFiles('scripts/crubit/bootstrap_crubit.py', 'pixi.toml', 'pixi.lock', 'pyproject.toml') }}
 
       - name: Bootstrap Crubit toolchain
-        run: pixi run crubit-bootstrap
+        run: pixi run -e ci-cpp crubit-bootstrap
 
       - name: Build and test Crubit interop (Debug)
-        run: pixi run test-interop
+        run: pixi run -e ci-cpp test-interop
 
       - name: Run Crubit interop showcase examples (Debug)
-        run: pixi run python scripts/examples/run_crubit_examples.py --preset interop-debug
+        run: pixi run -e ci-cpp python scripts/examples/run_crubit_examples.py --preset interop-debug
 
       - name: Build and test Crubit interop (Release)
-        run: pixi run interop-release
+        run: pixi run -e ci-cpp interop-release
 
       - name: Run Clippy on Crubit interop crates
-        run: pixi run clippy-interop
+        run: pixi run -e ci-cpp clippy-interop
 
   spark-katas:
     name: SPARK Katas (${{ matrix.os }})
@@ -399,34 +407,33 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Cache Alire crate downloads
+      - name: Cache Alire toolchains, index, and crate vault
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/alire
-          key: alire-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('alire.toml', 'spark_katas.gpr', 'test/aunit/spark_katas_tests.gpr', 'examples/ada/baremetal_uart_mmio/build_baremetal.py') }}
+          path: |
+            ~/.local/share/alire
+            ~/.config/alire
+          key: alire-${{ runner.os }}-${{ runner.arch }}-alr2.1.1-${{ hashFiles('scripts/ci/setup_alire.py', 'alire.toml', 'spark_katas.gpr', 'test/aunit/spark_katas_tests.gpr', 'examples/ada/baremetal_uart_mmio/build_baremetal.py') }}
           restore-keys: |
-            alire-${{ runner.os }}-${{ runner.arch }}-
+            alire-${{ runner.os }}-${{ runner.arch }}-alr2.1.1-
 
       - name: Setup Alire (alr)
         uses: alire-project/setup-alire@7722fe52c9265b4b20b97e21872cf88cf697d249 # v6.1.0
         with:
           version: "2.1.1"
-          toolchain: "gnat_native gprbuild"
-
-      - name: Select macOS 27+ compatible GNAT FSF 16.2+ pre-release toolchain
-        if: runner.os == 'macOS'
-        run: |
-          MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
-          if [ "$MACOS_MAJOR" -ge 27 ]; then
-            alr --non-interactive toolchain --select "gnat_native>=16.2.0-pre0" "gprbuild>=26.0.1"
-          fi
+          cache: false
+          toolchain: "--disable-assistant"
 
       - name: Setup Pixi
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-spark
           cache: true
           locked: true
+
+      - name: Pin Alire index, select platform GNAT toolchain & audit crate origins
+        run: pixi run -e ci-spark alire-setup
 
       - name: Install QEMU ARM64 system emulator (Linux)
         if: runner.os == 'Linux'
@@ -437,11 +444,11 @@ jobs:
 
       - name: Run Gold SPARK formal proofs, gnatformat check & AUnit ASan/UBSan suite
         run: |
-          pixi run prove-katas
-          pixi run ada-format-check
-          pixi run test-aunit
+          pixi run -e ci-spark prove-katas
+          pixi run -e ci-spark ada-format-check
+          pixi run -e ci-spark test-aunit
 
       - name: Verify bare-metal ARM64 PL011 MMIO cross-build & spark-practice TDD suite
         run: |
-          pixi run test-baremetal-mmio
-          pixi run pytest test/python/test_spark_practice.py -v
+          pixi run -e ci-spark test-baremetal-mmio
+          pixi run -e ci-spark pytest test/python/test_spark_practice.py -v

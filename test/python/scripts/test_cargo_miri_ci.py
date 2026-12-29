@@ -7,7 +7,7 @@ import subprocess
 import tarfile
 import tomllib
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, cast
 
 import httpx
 import pytest
@@ -271,7 +271,13 @@ def test_audit_cli_invocation_and_error_paths(
 def test_pixi_tasks_and_pinned_nightly_specs() -> None:
     """Verifies pixi.toml task contracts and pinned nightly SHA-256 specs across 3 triples."""
     pixi_data = tomllib.loads((REPO_ROOT / "pixi.toml").read_text(encoding="utf-8"))
-    tasks = pixi_data["tasks"]
+    tasks: dict[str, object] = dict(pixi_data.get("tasks", {}))
+    for feat in pixi_data.get("feature", {}).values():
+        if isinstance(feat, dict):
+            feat_map = cast("dict[str, object]", feat)
+            feat_tasks = feat_map.get("tasks")
+            if isinstance(feat_tasks, dict):
+                tasks.update(cast("dict[str, object]", feat_tasks))
     assert tasks["audit"] == {
         "cmd": "deptry . && pip-audit --skip-editable && mise exec -- python scripts/ci/audit_cargo.py",
         "depends-on": ["tools-bootstrap"],

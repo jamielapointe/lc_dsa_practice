@@ -249,6 +249,39 @@ def parse_rust_test_attributes(content: str) -> tuple[dict[str, list[str]], list
 # ===========================================================================
 
 
+def _load_merged_pixi_config(
+    pixi_path: Path,
+) -> tuple[dict[str, object], dict[str, object], dict[str, str], dict[str, str]]:
+    """Merge top-level and ``[feature.*]`` tables from ``pixi.toml``.
+
+    Returns:
+        Tuple of ``(dependencies, tasks, merged_activation_env, rust_activation_env)``.
+    """
+    data = tomllib.loads(pixi_path.read_text(encoding="utf-8"))
+    pixi_deps: dict[str, object] = dict(data.get("dependencies", {}))
+    pixi_tasks: dict[str, object] = dict(data.get("tasks", {}))
+    activation_env: dict[str, str] = dict(data.get("activation", {}).get("env", {}))
+    features = data.get("feature", {})
+    for feat in features.values():
+        if not isinstance(feat, dict):
+            continue
+        feat_map = cast("dict[str, object]", feat)
+        for key, target in (("dependencies", pixi_deps), ("tasks", pixi_tasks)):
+            sub = feat_map.get(key)
+            if isinstance(sub, dict):
+                target.update(cast("dict[str, object]", sub))
+        feat_act = feat_map.get("activation")
+        if isinstance(feat_act, dict):
+            feat_env = cast("dict[str, object]", feat_act).get("env")
+            if isinstance(feat_env, dict):
+                activation_env.update(cast("dict[str, str]", feat_env))
+    rust_env = cast(
+        "dict[str, str]",
+        features.get("rust", {}).get("activation", {}).get("env", {}),
+    )
+    return pixi_deps, pixi_tasks, activation_env, rust_env
+
+
 @pytest.mark.unit
 class TestTier1FeatureCoverage:
     """Verifies all 11 Rust track features."""
@@ -326,11 +359,10 @@ class TestTier1FeatureCoverage:
 
     def test_feature28_pixi_rust_tasks_and_env(self) -> None:
         """Feature 28: Verify Pixi Rust tasks and activation environment in pixi.toml."""
-        pixi_path = REPO_ROOT / "pixi.toml"
-        data = tomllib.loads(pixi_path.read_text(encoding="utf-8"))
+        pixi_deps, pixi_tasks, activation_env, rust_env = _load_merged_pixi_config(
+            REPO_ROOT / "pixi.toml"
+        )
 
-        # Dependencies check
-        pixi_deps = data.get("dependencies", {})
         assert "rust" in pixi_deps, "pixi.toml must declare rust dependency"
         assert "mise" in pixi_deps, "pixi.toml must declare Pixi-hosted mise dependency"
         for decoupled_cli in ("cargo-audit", "cargo-deny", "cargo-llvm-cov"):
@@ -338,14 +370,12 @@ class TestTier1FeatureCoverage:
                 f"{decoupled_cli} must be managed by mise.toml, not conda-forge pixi.toml"
             )
 
-        # Tasks check
-        pixi_tasks = data.get("tasks", {})
         if "test-rust" not in pixi_tasks:
             pytest.skip(
                 "Feature 28 pending M1 implementation: Pixi Rust tasks not yet configured"
             )
 
-        expected_tasks = [
+        for task_name in (
             "test-rust",
             "clippy",
             "clippy-fix",
@@ -354,8 +384,7 @@ class TestTier1FeatureCoverage:
             "cov-rust",
             "tools-bootstrap",
             "tools-lock-check",
-        ]
-        for task_name in expected_tasks:
+        ):
             assert task_name in pixi_tasks, f"Missing Pixi task: {task_name}"
 
         assert pixi_tasks["tools-bootstrap"] == "mise install --locked"
@@ -366,47 +395,26 @@ class TestTier1FeatureCoverage:
                 f"Pixi task {mise_task_name!r} must use table syntax with depends-on"
             )
             task_spec = cast("dict[str, object]", raw_task_spec)
-            task_depends = cast("list[str]", task_spec.get("depends-on", []))
-            assert "tools-bootstrap" in task_depends, (
-                f"Pixi task {mise_task_name!r} must depend on 'tools-bootstrap'"
+            assert "tools-bootstrap" in cast(
+                "list[str]", task_spec.get("depends-on", [])
             )
-            assert "mise exec --" in str(task_spec.get("cmd", "")), (
-                f"Pixi task {mise_task_name!r} must invoke tools via 'mise exec --'"
-            )
+            assert "mise exec --" in str(task_spec.get("cmd", ""))
         for toml_task in ("format-toml", "format-toml-check"):
             task_cmd = str(pixi_tasks.get(toml_task, ""))
-            assert "mise.toml" in task_cmd, f"{toml_task} must cover mise.toml"
-            assert "mise.lock" not in task_cmd, f"{toml_task} must not format mise.lock"
+            assert "mise.toml" in task_cmd
+            assert "mise.lock" not in task_cmd
 
-        # Verify aggregate task 'test' includes test-rust
         test_task = pixi_tasks.get("test", {})
-        if isinstance(test_task, dict):
-            depends_on = cast(
-                "list[str]",
-                cast("dict[str, object]", test_task).get("depends-on", []),
-            )
-            assert "test-rust" in depends_on, (
-                'Pixi task "test" must depend on "test-rust"'
-            )
-        elif isinstance(test_task, str):
-            assert "test-rust" in test_task, (
-                'Pixi task "test" command must reference "test-rust"'
-            )
+        assert isinstance(test_task, dict)
+        assert "test-rust" in cast(
+            "list[str]", cast("dict[str, object]", test_task).get("depends-on", [])
+        )
 
-        # Environment activation check
-        activation_env = data.get("activation", {}).get("env", {})
-        assert "CARGO_TARGET_DIR" in activation_env, (
-            "pixi.toml activation.env must set CARGO_TARGET_DIR to build/cargo"
-        )
         assert activation_env.get("CARGO_TARGET_DIR", "").endswith("build/cargo")
-        assert "LLVM_COV" not in activation_env, (
-            "pixi.toml activation.env must not export LLVM_COV "
-            "(hijacks cargo-llvm-cov away from rustc's bundled llvm-tools)"
-        )
-        assert "LLVM_PROFDATA" not in activation_env, (
-            "pixi.toml activation.env must not export LLVM_PROFDATA "
-            "(hijacks cargo-llvm-cov away from rustc's bundled llvm-tools)"
-        )
+        assert "LLVM_COV" not in activation_env
+        assert "LLVM_PROFDATA" not in activation_env
+        assert "CC" not in rust_env, "feature.rust must not export dangling CC"
+        assert "CXX" not in rust_env, "feature.rust must not export dangling CXX"
         expected_mise_env = {
             "MISE_DATA_DIR": "$PIXI_PROJECT_ROOT/build/mise",
             "MISE_CACHE_DIR": "$PIXI_PROJECT_ROOT/build/mise-cache",
@@ -1119,7 +1127,12 @@ class TestTier3CrossFeatureCombinations:
         """Verify pre-commit hooks and pixi tasks enforce consistent flags and binaries."""
         pixi_path = REPO_ROOT / "pixi.toml"
         data = tomllib.loads(pixi_path.read_text(encoding="utf-8"))
-        tasks = data.get("tasks", {})
+        tasks: dict[str, object] = dict(data.get("tasks", {}))
+        for feat in data.get("feature", {}).values():
+            if isinstance(feat, dict):
+                feat_tasks = cast("dict[str, object]", feat).get("tasks")
+                if isinstance(feat_tasks, dict):
+                    tasks.update(cast("dict[str, object]", feat_tasks))
 
         precommit_path = REPO_ROOT / ".pre-commit-config.yaml"
         precommit_data = yaml.safe_load(precommit_path.read_text(encoding="utf-8"))

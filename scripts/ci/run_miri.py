@@ -17,62 +17,29 @@ artifacts into ``build/miri-target``, and executes ``cargo miri test`` on the
 ``systems`` crate with strict pointer provenance and symbolic alignment checks.
 """
 
-import hashlib
-import json
-import logging
 import os
-import platform
 import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final, cast
+from typing import TYPE_CHECKING, Annotated, Final
 
 import cyclopts
-import structlog
 from cyclopts import Parameter
-lazy import httpx
+
+from scripts.lib import rust_dist
+from scripts.lib.rust_dist import read_stamp, write_stamp
 
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-
-def _build_logger() -> structlog.stdlib.BoundLogger:
-    """Builds an isolated stdlib-backed structlog logger for Miri runs.
-
-    Returns:
-        Bound stdlib-backed structlog logger for this module.
-    """
-    bound = structlog.wrap_logger(
-        logging.getLogger(__name__),
-        processors=[
-            structlog.stdlib.filter_by_level,
-            structlog.stdlib.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.dev.ConsoleRenderer(colors=False),
-        ],
-        wrapper_class=structlog.stdlib.BoundLogger,
-    )
-    return cast("structlog.stdlib.BoundLogger", bound)
+    import structlog
 
 
-def _configure_logging(*, verbose: bool = False) -> None:
-    """Configures structured stderr logging for Miri bootstrap and test execution."""
-    level = logging.DEBUG if verbose else logging.INFO
-    logging.basicConfig(
-        level=level,
-        format="%(message)s",
-        stream=sys.stderr,
-    )
-    logging.getLogger(__name__).setLevel(level)
-
-
-logger: Final[structlog.stdlib.BoundLogger] = _build_logger()
+logger: Final[structlog.stdlib.BoundLogger] = rust_dist.build_stderr_logger(__name__)
 
 DEFAULT_MIRI_DIR: Final[Path] = Path("build/miri")
 DEFAULT_MIRI_TARGET_DIR: Final[Path] = Path("build/miri-target")
@@ -157,7 +124,7 @@ NIGHTLY_SPECS: Final[frozendict[str, NightlyTarballSpec]] = frozendict[
 }
 
 
-class MiriBootstrapError(RuntimeError):
+class MiriBootstrapError(rust_dist.RustDistError):
     """Raised when Miri nightly bootstrapping, sysroot setup, or test execution fails."""
 
 
@@ -235,22 +202,14 @@ def detect_host_triple(system: str | None = None, machine: str | None = None) ->
     Raises:
         MiriBootstrapError: If the OS/architecture pair is unsupported.
     """
-    os_name = (system or platform.system()).strip()
-    arch = (machine or platform.machine()).strip().lower()
-
-    if os_name == "Linux":
-        if arch in {"x86_64", "amd64"}:
-            return "x86_64-unknown-linux-gnu"
-        if arch in {"aarch64", "arm64"}:
-            return "aarch64-unknown-linux-gnu"
-    elif os_name == "Darwin" and arch in {"arm64", "aarch64"}:
-        return "aarch64-apple-darwin"
-
-    message = (
-        f"Unsupported host platform for Miri bootstrap: "
-        f"system={os_name!r}, machine={arch!r}"
-    )
-    raise MiriBootstrapError(message)
+    try:
+        return rust_dist.detect_host_triple(
+            system=system,
+            machine=machine,
+            context="Miri bootstrap",
+        )
+    except rust_dist.RustDistError as exc:
+        raise MiriBootstrapError(str(exc)) from exc
 
 
 def sha256_file(path: Path) -> str:
@@ -262,11 +221,7 @@ def sha256_file(path: Path) -> str:
     Returns:
         64-character lowercase SHA-256 hex digest.
     """
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return rust_dist.sha256_file(path)
 
 
 def verify_sha256(path: Path, expected_sha256: str) -> None:
@@ -279,49 +234,10 @@ def verify_sha256(path: Path, expected_sha256: str) -> None:
     Raises:
         MiriBootstrapError: If the file does not exist or its digest mismatches.
     """
-    if not path.is_file():
-        message = f"Expected downloaded archive does not exist: {path}"
-        raise MiriBootstrapError(message)
-    actual = sha256_file(path)
-    if actual != expected_sha256.lower():
-        message = (
-            f"SHA-256 mismatch for {path.name}: "
-            f"expected {expected_sha256}, got {actual}"
-        )
-        raise MiriBootstrapError(message)
-
-
-def read_stamp(stamp_path: Path) -> dict[str, object] | None:
-    """Reads a JSON stamp file if present and valid.
-
-    Args:
-        stamp_path: Path to the stamp file.
-
-    Returns:
-        Parsed JSON dictionary, or ``None`` if missing or malformed.
-    """
-    if not stamp_path.is_file():
-        return None
     try:
-        data = json.loads(stamp_path.read_text(encoding="utf-8"))
-    except OSError, json.JSONDecodeError:
-        return None
-    return cast("dict[str, object]", data) if isinstance(data, dict) else None
-
-
-def write_stamp(stamp_path: Path, payload: dict[str, object]) -> None:
-    """Atomically writes a JSON stamp file.
-
-    Args:
-        stamp_path: Target stamp path.
-        payload: JSON-serializable metadata dictionary.
-    """
-    stamp_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = stamp_path.with_suffix(".tmp")
-    tmp_path.write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    tmp_path.replace(stamp_path)
+        rust_dist.verify_sha256(path, expected_sha256)
+    except rust_dist.RustDistError as exc:
+        raise MiriBootstrapError(str(exc)) from exc
 
 
 def _run(
@@ -348,15 +264,6 @@ def _run(
         raise MiriBootstrapError(message) from exc
 
 
-def _stream_download_to_part(url: str, part_path: Path) -> None:
-    """Streams an archive from ``url`` into ``part_path`` over HTTPS."""
-    with httpx.stream("GET", url, follow_redirects=True, timeout=120.0) as response:
-        response.raise_for_status()
-        with part_path.open("wb") as handle:
-            for chunk in response.iter_bytes(chunk_size=1024 * 1024):
-                handle.write(chunk)
-
-
 def download_verified_file(url: str, dest: Path, expected_sha256: str) -> Path:
     """Downloads ``url`` to ``dest`` and verifies its SHA-256 digest.
 
@@ -373,39 +280,15 @@ def download_verified_file(url: str, dest: Path, expected_sha256: str) -> Path:
     Raises:
         MiriBootstrapError: If the URL is non-HTTPS, HTTP fails, or SHA-256 mismatches.
     """
-    if not url.startswith("https://"):
-        message = f"Refusing non-HTTPS download URL: {url}"
-        raise MiriBootstrapError(message)
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.is_file():
-        try:
-            verify_sha256(dest, expected_sha256)
-            logger.info("Using cached verified archive", archive=dest.name)
-            return dest
-        except MiriBootstrapError:
-            logger.warning(
-                "Cached archive failed SHA-256 check; re-downloading",
-                archive=dest.name,
-            )
-            dest.unlink(missing_ok=True)
-
-    logger.info("Downloading archive", url=url)
-    part_path = dest.with_suffix(dest.suffix + ".part")
-    part_path.unlink(missing_ok=True)
     try:
-        _stream_download_to_part(url, part_path)
-        verify_sha256(part_path, expected_sha256)
-        part_path.replace(dest)
-    except httpx.HTTPError as exc:
-        part_path.unlink(missing_ok=True)
-        message = f"Failed to download {url}: {exc}"
-        raise MiriBootstrapError(message) from exc
-    except Exception:
-        part_path.unlink(missing_ok=True)
-        raise
-
-    return dest
+        return rust_dist.download_verified_file(
+            url,
+            dest,
+            expected_sha256,
+            log=logger,
+        )
+    except rust_dist.RustDistError as exc:
+        raise MiriBootstrapError(str(exc)) from exc
 
 
 def _install_rust_tarball(archive_path: Path, toolchain_dir: Path) -> None:
@@ -418,28 +301,15 @@ def _install_rust_tarball(archive_path: Path, toolchain_dir: Path) -> None:
     Raises:
         MiriBootstrapError: If extraction or ``install.sh`` execution fails.
     """
-    with tempfile.TemporaryDirectory(prefix="miri-rust-extract-") as tmp_name:
-        tmp_dir = Path(tmp_name)
-        try:
-            with tarfile.open(archive_path, mode="r:xz") as tar:
-                tar.extractall(tmp_dir, filter="tar")
-        except (OSError, tarfile.TarError) as exc:
-            message = f"Failed to extract {archive_path}: {exc}"
-            raise MiriBootstrapError(message) from exc
-
-        installers = sorted(tmp_dir.glob("*/install.sh"))
-        if not installers:
-            message = f"No install.sh found inside {archive_path}"
-            raise MiriBootstrapError(message)
-
-        installer = installers[0]
-        cmd = [
-            "sh",
-            str(installer),
-            f"--prefix={toolchain_dir}",
-            "--disable-ldconfig",
-        ]
-        _run(cmd, cwd=installer.parent)
+    try:
+        rust_dist.install_rust_tarball(
+            archive_path,
+            toolchain_dir,
+            exclude_docs=False,
+            tmp_prefix="miri-rust-extract-",
+        )
+    except rust_dist.RustDistError as exc:
+        raise MiriBootstrapError(str(exc)) from exc
 
 
 def _has_miri_toolchain(layout: MiriLayout) -> bool:
@@ -780,7 +650,7 @@ def _run_cli(options: MiriOptions | None = None) -> int:
         ``0`` on success, ``1`` on bootstrap or Miri failure.
     """
     resolved = options if options is not None else MiriOptions()
-    _configure_logging(verbose=resolved.verbose)
+    rust_dist.configure_stderr_logging(__name__, verbose=resolved.verbose)
 
     start = time.monotonic()
     try:

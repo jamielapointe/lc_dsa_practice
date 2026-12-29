@@ -8,7 +8,7 @@ files tracked in git. At build time, this script:
    under ``build/baremetal_uart_mmio/rts/`` from the locally installed Alire GNAT
    toolchain's ``adainclude`` directory.
 3. Cross-compiles the RTS static archive and links ``baremetal_uart_mmio.elf`` via
-   Alire ``gnat_aarch64_elf >= 16.1.0``.
+   Alire ``gnat_aarch64_elf = 16.1.0``.
 4. Verifies ELF64 ``EM_AARCH64`` binary headers and optionally executes a headless
    ``qemu-system-aarch64`` Cortex-A72 smoke test over PL011 UART0.
 """
@@ -203,7 +203,7 @@ maintainers-logins = ["jamielapointe"]
 licenses = "MIT"
 
 [[depends-on]]
-gnat_aarch64_elf = ">=16.1.0"
+gnat_aarch64_elf = "=16.1.0"
 """
 
 

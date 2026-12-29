@@ -249,10 +249,54 @@ def _extract_pixi_version_spec(raw_spec: object) -> str | None:
     return None
 
 
+def _record_pixi_specs(
+    target: dict[str, str],
+    raw_section: object,
+    *,
+    kind: str,
+    pixi_path: Path,
+) -> bool:
+    """Merge normalized version specs from a Pixi dependency table into ``target``.
+
+    Returns:
+        ``True`` if an editable root entry ``{ path = ".", editable = true }``
+        was encountered.
+
+    Raises:
+        ValueError: If the same package has conflicting version specs across
+            tables.
+    """
+    if not isinstance(raw_section, dict):
+        return False
+    saw_editable_root = False
+    for raw_name, raw_val in cast("dict[object, object]", raw_section).items():
+        if not isinstance(raw_name, str):
+            continue
+        if isinstance(raw_val, dict):
+            entry = cast("dict[object, object]", raw_val)
+            if entry.get("path") == "." and entry.get("editable") is True:
+                saw_editable_root = True
+            spec = _extract_pixi_version_spec(entry)
+        else:
+            spec = _extract_pixi_version_spec(raw_val)
+        if spec is None:
+            continue
+        norm = normalize_package_name(raw_name)
+        prev = target.get(norm)
+        if prev is not None and prev != spec:
+            msg = f"Conflicting {kind} specs for {norm!r} in {pixi_path}: {prev!r} vs {spec!r}"
+            raise ValueError(msg)
+        target[norm] = spec
+    return saw_editable_root
+
+
 def load_pixi_manifest_specs(
     pixi_path: Path,
 ) -> tuple[dict[str, str], dict[str, str], bool]:
     """Loads conda deps, PyPI deps, and root editable status from ``pixi.toml``.
+
+    Collects entries from top-level ``[dependencies]`` / ``[pypi-dependencies]``
+    as well as all ``[feature.*]`` tables.
 
     Args:
         pixi_path: Path to the repository ``pixi.toml`` manifest.
@@ -265,32 +309,26 @@ def load_pixi_manifest_specs(
         "dict[str, object]",
         tomllib.loads(pixi_path.read_text(encoding="utf-8")),
     )
-    conda_specs: dict[str, str] = {}
-    raw_conda = raw.get("dependencies", {})
-    if isinstance(raw_conda, dict):
-        for raw_name, raw_val in cast("dict[object, object]", raw_conda).items():
-            if not isinstance(raw_name, str):
-                continue
-            spec = _extract_pixi_version_spec(raw_val)
-            if spec is not None:
-                conda_specs[normalize_package_name(raw_name)] = spec
+    tables: list[dict[str, object]] = [raw]
+    raw_features = raw.get("feature", {})
+    if isinstance(raw_features, dict):
+        tables.extend(
+            cast("dict[str, object]", feat)
+            for feat in cast("dict[object, object]", raw_features).values()
+            if isinstance(feat, dict)
+        )
 
+    conda_specs: dict[str, str] = {}
     pypi_specs: dict[str, str] = {}
     has_editable_root = False
-    raw_pypi = raw.get("pypi-dependencies", {})
-    if isinstance(raw_pypi, dict):
-        for raw_name, raw_val in cast("dict[object, object]", raw_pypi).items():
-            if not isinstance(raw_name, str):
-                continue
-            if isinstance(raw_val, dict):
-                entry = cast("dict[object, object]", raw_val)
-                if entry.get("path") == "." and entry.get("editable") is True:
-                    has_editable_root = True
-                spec = _extract_pixi_version_spec(entry)
-            else:
-                spec = _extract_pixi_version_spec(raw_val)
-            if spec is not None:
-                pypi_specs[normalize_package_name(raw_name)] = spec
+    for tbl in tables:
+        _record_pixi_specs(
+            conda_specs, tbl.get("dependencies"), kind="conda", pixi_path=pixi_path
+        )
+        if _record_pixi_specs(
+            pypi_specs, tbl.get("pypi-dependencies"), kind="PyPI", pixi_path=pixi_path
+        ):
+            has_editable_root = True
 
     return conda_specs, pypi_specs, has_editable_root
 

@@ -513,11 +513,38 @@ def _assert_local_clang_format_hook(precommit_path: Path) -> None:
     assert set(cast("list[object]", hook_types)) == {"c++", "c"}
 
 
+def _merge_pixi_section(
+    pixi_data: dict[str, object],
+    section: str,
+) -> dict[str, object]:
+    """Merge top-level and ``[feature.*]`` entries for a ``pixi.toml`` section.
+
+    Args:
+        pixi_data: Parsed ``pixi.toml`` dictionary.
+        section: Section name such as ``"dependencies"`` or ``"pypi-dependencies"``.
+
+    Returns:
+        Combined dictionary across top-level and all feature tables.
+    """
+    merged: dict[str, object] = {}
+    top = pixi_data.get(section)
+    if isinstance(top, dict):
+        merged.update(cast("dict[str, object]", top))
+    features = pixi_data.get("feature")
+    if isinstance(features, dict):
+        for feat in cast("dict[str, object]", features).values():
+            if isinstance(feat, dict):
+                sub = cast("dict[str, object]", feat).get(section)
+                if isinstance(sub, dict):
+                    merged.update(cast("dict[str, object]", sub))
+    return merged
+
+
 @pytest.mark.unit
 def test_toolchain_version_pins() -> None:
     """Verify pixi.toml, pyproject.toml, and pre-commit pin upgraded toolchain floors."""
     pixi_data = _load_toml_dict(REPO_ROOT / "pixi.toml")
-    pixi_deps = cast("dict[str, object]", pixi_data["dependencies"])
+    pixi_deps = _merge_pixi_section(pixi_data, "dependencies")
     assert _parse_min_version(str(pixi_deps["cmake"])) >= (4, 5, 0)
     assert _parse_min_version(str(pixi_deps["clang"])) >= (23, 1, 5)
     assert _parse_min_version(str(pixi_deps["clang-tools"])) >= (23, 1, 5)
@@ -526,7 +553,7 @@ def test_toolchain_version_pins() -> None:
         "pyyaml must resolve from PyPI via pyproject.toml editable lc-dsa-practice"
     )
 
-    pixi_pypi = cast("dict[str, object]", pixi_data["pypi-dependencies"])
+    pixi_pypi = _merge_pixi_section(pixi_data, "pypi-dependencies")
     assert _parse_min_version(str(pixi_pypi["pytest-asyncio"])) >= (1, 5, 0)
     editable_entry = pixi_pypi.get("lc-dsa-practice")
     assert isinstance(editable_entry, dict)
