@@ -15,7 +15,7 @@ import subprocess
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -199,7 +199,23 @@ class TestTier1FeatureCoverage:
 
         assert "numpy =" in content
         assert "scipy =" in content
-        assert "plotly =" in content
+
+        pixi_data = tomllib.loads(content)
+        pypi_deps = pixi_data.get("pypi-dependencies", {})
+        editable = pypi_deps.get("lc-dsa-practice")
+        assert isinstance(editable, dict)
+        editable_map = cast("dict[str, object]", editable)
+        assert editable_map.get("path") == "."
+        assert editable_map.get("editable") is True
+
+        pyproject_data = tomllib.loads(
+            (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        )
+        project_deps = pyproject_data.get("project", {}).get("dependencies", [])
+        assert any(
+            isinstance(dep, str) and dep.lower().startswith("plotly")
+            for dep in project_deps
+        ), "plotly must be declared in pyproject.toml [project.dependencies]"
 
         # Verify format-cmake covers benchmarks
         assert "benchmarks/cpp" in content

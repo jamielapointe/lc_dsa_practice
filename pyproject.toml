@@ -40,12 +40,12 @@ lint = [
   "marimo>=0.26.1",
   "ruff>=0.17.8",
   "rumdl>=0.4.4",
-  "tombi>=1.12.9",
+  "tombi>=1.12.10",
 ]
 security = [
   "deptry>=0.25.1",
   "pip-audit>=2.10.1",
-  "zizmor>=1.32.0",
+  "zizmor>=1.33.1",
 ]
 test = [
   "hypothesis>=6.179.0",

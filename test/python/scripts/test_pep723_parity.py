@@ -1,4 +1,4 @@
-"""Parity tests keeping PEP 723 inline script metadata aligned with ``pyproject.toml``.
+"""Parity tests keeping PEP 723 scripts, ``pyproject.toml``, and ``pixi.toml`` aligned.
 
 Discovers every Python file under ``scripts/`` and ``notebooks/`` containing a
 PEP 723 ``# /// script`` header, parses its embedded TOML block via stdlib
@@ -9,6 +9,11 @@ PEP 723 ``# /// script`` header, parses its embedded TOML block via stdlib
   ``[project].dependencies`` or any ``[dependency-groups]`` table) matches its
   exact version specifier string so standalone scripts and notebooks never
   silently drift behind the workspace manifest.
+- Every shared dependency between ``pyproject.toml`` and ``pixi.toml``
+  (``[dependencies]`` or ``[pypi-dependencies]``) carries an identical
+  normalized version specifier, every ``[project].dependencies`` entry resolves
+  via conda ``[dependencies]`` or editable ``lc-dsa-practice``, and every
+  PEP 735 ``[dependency-groups]`` entry is declared in ``pixi.toml``.
 """
 
 import re
@@ -21,6 +26,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
+PIXI_PATH = REPO_ROOT / "pixi.toml"
 PEP723_SCAN_ROOTS = ("scripts", "notebooks")
 MIN_EXPECTED_PEP723_FILES = 12
 
@@ -127,20 +133,18 @@ def extract_pep723_metadata(source: str) -> dict[str, object] | None:
     return cast("dict[str, object]", parsed)
 
 
-def load_pyproject_specifiers(
+def load_pyproject_sections(
     pyproject_path: Path,
-) -> tuple[str, dict[str, str]]:
-    """Loads ``requires-python`` and dependency specifiers from ``pyproject.toml``.
-
-    Collects requirements from ``[project].dependencies`` and every list under
-    ``[dependency-groups]``, ignoring ``{ include-group = ... }`` entries.
+) -> tuple[str, dict[str, str], dict[str, str]]:
+    """Loads ``requires-python``, runtime deps, and dependency-group specs.
 
     Args:
         pyproject_path: Path to the repository ``pyproject.toml`` manifest.
 
     Returns:
-        Tuple of ``(requires_python, specifiers_by_package)`` mapping PEP 503
-        normalized package names to their exact version specifier strings.
+        Tuple of ``(requires_python, runtime_specifiers, group_specifiers)``
+        mapping PEP 503 normalized package names to normalized version
+        specifier strings.
 
     Raises:
         ValueError: If expected manifest tables are missing or contradictory
@@ -165,35 +169,189 @@ def load_pyproject_specifiers(
     if not isinstance(project_deps, list):
         msg = f"{pyproject_path} [project].dependencies must be a list"
         raise ValueError(msg)
-    raw_requirements: list[str] = [
-        item for item in cast("list[object]", project_deps) if isinstance(item, str)
-    ]
-
-    dep_groups_obj = raw.get("dependency-groups", {})
-    if isinstance(dep_groups_obj, dict):
-        dep_groups = cast("dict[object, object]", dep_groups_obj)
-        for group_items in dep_groups.values():
-            if not isinstance(group_items, list):
-                continue
-            raw_requirements.extend(
-                item
-                for item in cast("list[object]", group_items)
-                if isinstance(item, str)
-            )
-
-    specifiers: dict[str, str] = {}
-    for req in raw_requirements:
-        pkg_name, spec = parse_requirement(req)
-        existing = specifiers.get(pkg_name)
+    runtime_specifiers: dict[str, str] = {}
+    for item in cast("list[object]", project_deps):
+        if not isinstance(item, str):
+            continue
+        pkg_name, spec = parse_requirement(item)
+        existing = runtime_specifiers.get(pkg_name)
         if existing is not None and existing != spec:
             msg = (
                 f"Conflicting specifiers for {pkg_name!r} in {pyproject_path}: "
                 f"{existing!r} vs {spec!r}"
             )
             raise ValueError(msg)
-        specifiers[pkg_name] = spec
+        runtime_specifiers[pkg_name] = spec
 
-    return requires_python.strip(), specifiers
+    group_specifiers: dict[str, str] = {}
+    dep_groups_obj = raw.get("dependency-groups", {})
+    if isinstance(dep_groups_obj, dict):
+        dep_groups = cast("dict[object, object]", dep_groups_obj)
+        for group_items in dep_groups.values():
+            if not isinstance(group_items, list):
+                continue
+            for item in cast("list[object]", group_items):
+                if not isinstance(item, str):
+                    continue
+                pkg_name, spec = parse_requirement(item)
+                existing = group_specifiers.get(pkg_name) or runtime_specifiers.get(
+                    pkg_name
+                )
+                if existing is not None and existing != spec:
+                    msg = (
+                        f"Conflicting specifiers for {pkg_name!r} in {pyproject_path}: "
+                        f"{existing!r} vs {spec!r}"
+                    )
+                    raise ValueError(msg)
+                group_specifiers[pkg_name] = spec
+
+    return requires_python.strip(), runtime_specifiers, group_specifiers
+
+
+def load_pyproject_specifiers(
+    pyproject_path: Path,
+) -> tuple[str, dict[str, str]]:
+    """Loads ``requires-python`` and dependency specifiers from ``pyproject.toml``.
+
+    Collects requirements from ``[project].dependencies`` and every list under
+    ``[dependency-groups]``, ignoring ``{ include-group = ... }`` entries.
+
+    Args:
+        pyproject_path: Path to the repository ``pyproject.toml`` manifest.
+
+    Returns:
+        Tuple of ``(requires_python, specifiers_by_package)`` mapping PEP 503
+        normalized package names to their exact version specifier strings.
+    """
+    requires_python, runtime_specs, group_specs = load_pyproject_sections(
+        pyproject_path
+    )
+    return requires_python, {**runtime_specs, **group_specs}
+
+
+def _extract_pixi_version_spec(raw_spec: object) -> str | None:
+    """Extracts a normalized version specifier from a ``pixi.toml`` dependency entry.
+
+    Args:
+        raw_spec: String specifier (e.g. ``">=1.12.10"``) or inline table
+            (e.g. ``{ version = ">=1.0" }`` or editable path table).
+
+    Returns:
+        Normalized version specifier with whitespace removed, or ``None`` for
+        path-only/editable entries without a version string.
+    """
+    if isinstance(raw_spec, str):
+        return "".join(raw_spec.split())
+    if isinstance(raw_spec, dict):
+        version_val = cast("dict[object, object]", raw_spec).get("version")
+        if isinstance(version_val, str):
+            return "".join(version_val.split())
+    return None
+
+
+def load_pixi_manifest_specs(
+    pixi_path: Path,
+) -> tuple[dict[str, str], dict[str, str], bool]:
+    """Loads conda deps, PyPI deps, and root editable status from ``pixi.toml``.
+
+    Args:
+        pixi_path: Path to the repository ``pixi.toml`` manifest.
+
+    Returns:
+        Tuple of ``(conda_specs, pypi_specs, has_editable_root)`` where maps
+        use PEP 503 normalized package names.
+    """
+    raw = cast(
+        "dict[str, object]",
+        tomllib.loads(pixi_path.read_text(encoding="utf-8")),
+    )
+    conda_specs: dict[str, str] = {}
+    raw_conda = raw.get("dependencies", {})
+    if isinstance(raw_conda, dict):
+        for raw_name, raw_val in cast("dict[object, object]", raw_conda).items():
+            if not isinstance(raw_name, str):
+                continue
+            spec = _extract_pixi_version_spec(raw_val)
+            if spec is not None:
+                conda_specs[normalize_package_name(raw_name)] = spec
+
+    pypi_specs: dict[str, str] = {}
+    has_editable_root = False
+    raw_pypi = raw.get("pypi-dependencies", {})
+    if isinstance(raw_pypi, dict):
+        for raw_name, raw_val in cast("dict[object, object]", raw_pypi).items():
+            if not isinstance(raw_name, str):
+                continue
+            if isinstance(raw_val, dict):
+                entry = cast("dict[object, object]", raw_val)
+                if entry.get("path") == "." and entry.get("editable") is True:
+                    has_editable_root = True
+                spec = _extract_pixi_version_spec(entry)
+            else:
+                spec = _extract_pixi_version_spec(raw_val)
+            if spec is not None:
+                pypi_specs[normalize_package_name(raw_name)] = spec
+
+    return conda_specs, pypi_specs, has_editable_root
+
+
+def check_pyproject_pixi_parity(
+    pyproject_path: Path,
+    pixi_path: Path,
+) -> list[str]:
+    """Verifies dependency-specifier parity between ``pyproject.toml`` and ``pixi.toml``.
+
+    Enforces that:
+    - Every package declared in both manifests has an identical version specifier.
+    - Every ``[project].dependencies`` package resolves via conda ``[dependencies]``
+      or via an editable root ``{ path = ".", editable = true }`` entry.
+    - Every PEP 735 ``[dependency-groups]`` package is explicitly declared in
+      ``pixi.toml`` with matching version specifier.
+
+    Args:
+        pyproject_path: Path to ``pyproject.toml``.
+        pixi_path: Path to ``pixi.toml``.
+
+    Returns:
+        List of drift/missing-dependency error messages (empty when aligned).
+    """
+    _, runtime_specs, group_specs = load_pyproject_sections(pyproject_path)
+    conda_specs, pypi_specs, has_editable_root = load_pixi_manifest_specs(pixi_path)
+    errors: list[str] = []
+
+    overlap = set(conda_specs) & set(pypi_specs)
+    errors.extend(
+        f"{pkg}: declared in both pixi.toml [dependencies] ({conda_specs[pkg]!r}) "
+        f"and [pypi-dependencies] ({pypi_specs[pkg]!r})"
+        for pkg in sorted(overlap)
+    )
+
+    combined_pixi = {**conda_specs, **pypi_specs}
+    all_pyproject = {**runtime_specs, **group_specs}
+
+    for pkg, expected_spec in sorted(all_pyproject.items()):
+        pixi_spec = combined_pixi.get(pkg)
+        if pixi_spec is not None and pixi_spec != expected_spec:
+            errors.append(
+                f"{pkg}: pixi.toml has {pixi_spec!r}, "
+                f"pyproject.toml has {expected_spec!r}"
+            )
+
+    errors.extend(
+        f"{pkg}: in pyproject.toml [project.dependencies] but neither in "
+        "pixi.toml [dependencies] nor resolved via editable root package"
+        for pkg in sorted(runtime_specs)
+        if pkg not in conda_specs and not has_editable_root
+    )
+
+    errors.extend(
+        f"{pkg}: in pyproject.toml [dependency-groups] ({expected_spec!r}) "
+        "but missing from pixi.toml [dependencies] / [pypi-dependencies]"
+        for pkg, expected_spec in sorted(group_specs.items())
+        if pkg not in combined_pixi
+    )
+
+    return errors
 
 
 def discover_pep723_files(repo_root: Path = REPO_ROOT) -> list[Path]:
@@ -308,6 +466,13 @@ class TestRepositoryPep723Parity:
             + "\n".join(f"  - {err}" for err in errors)
         )
 
+    def test_pyproject_and_pixi_manifests_stay_aligned(self) -> None:
+        """Verify pyproject.toml and pixi.toml share exact dependency floors."""
+        errors = check_pyproject_pixi_parity(PYPROJECT_PATH, PIXI_PATH)
+        assert not errors, "Manifest drift between pyproject.toml and pixi.toml:\n" + (
+            "\n".join(f"  - {err}" for err in errors)
+        )
+
 
 @pytest.mark.unit
 class TestPep723ParserBoundaryCases:
@@ -387,3 +552,32 @@ class TestPep723ParserBoundaryCases:
             "prek": ">=0.6.2",
             "marimo": ">=0.26.1",
         }
+
+    def test_detects_pyproject_pixi_drift_and_missing_dev_group(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Detect version mismatch, duplicate table entry, and missing dev deps."""
+        pyproject = tmp_path / "pyproject.toml"
+        pyproject.write_text(
+            "[project]\n"
+            'name = "demo"\n'
+            'requires-python = ">=3.15"\n'
+            'dependencies = ["numpy>=2.5.4", "plotly>=7.3.0"]\n\n'
+            "[dependency-groups]\n"
+            'lint = ["tombi>=1.12.10", "ruff>=0.17.8"]\n',
+            encoding="utf-8",
+        )
+        pixi = tmp_path / "pixi.toml"
+        pixi.write_text(
+            "[dependencies]\n"
+            'numpy = ">=2.5.4"\n\n'
+            "[pypi-dependencies]\n"
+            'demo = { path = ".", editable = true }\n'
+            'tombi = ">=1.12.9"\n',
+            encoding="utf-8",
+        )
+        errors = check_pyproject_pixi_parity(pyproject, pixi)
+        assert len(errors) == 2
+        assert any("tombi" in err and ">=1.12.9" in err for err in errors)
+        assert any("ruff" in err and "missing from pixi.toml" in err for err in errors)

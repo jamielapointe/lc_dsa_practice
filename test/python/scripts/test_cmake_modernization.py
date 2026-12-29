@@ -474,6 +474,45 @@ def test_cross_toolchains_exist_and_set_cmp0210() -> None:
         )
 
 
+def _assert_local_clang_format_hook(precommit_path: Path) -> None:
+    """Verify .pre-commit-config.yaml configures clang-format via local Pixi env."""
+    precommit_data = _load_yaml_dict(precommit_path)
+    repos = cast("list[object]", precommit_data["repos"])
+    mirrors_repos: list[dict[str, object]] = [
+        cast("dict[str, object]", repo)
+        for repo in repos
+        if isinstance(repo, dict)
+        and cast("dict[str, object]", repo).get("repo")
+        == "https://github.com/pre-commit/mirrors-clang-format"
+    ]
+    assert not mirrors_repos, (
+        ".pre-commit-config.yaml must use local Pixi clang-format instead of mirrors-clang-format"
+    )
+
+    local_clang_hooks = [
+        cast("dict[str, object]", hook)
+        for repo in repos
+        if isinstance(repo, dict)
+        and cast("dict[str, object]", repo).get("repo") == "local"
+        for hook in cast(
+            "list[object]",
+            cast("dict[str, object]", repo).get("hooks", []),
+        )
+        if isinstance(hook, dict)
+        and cast("dict[str, object]", hook).get("id") == "clang-format"
+    ]
+    assert len(local_clang_hooks) == 1, (
+        ".pre-commit-config.yaml must define a single local clang-format hook"
+    )
+    clang_hook = local_clang_hooks[0]
+    assert clang_hook.get("entry") == "pixi run clang-format -i"
+    assert clang_hook.get("language") == "system"
+    assert clang_hook.get("pass_filenames") is True
+    hook_types = clang_hook.get("types_or")
+    assert isinstance(hook_types, list)
+    assert set(cast("list[object]", hook_types)) == {"c++", "c"}
+
+
 @pytest.mark.unit
 def test_toolchain_version_pins() -> None:
     """Verify pixi.toml, pyproject.toml, and pre-commit pin upgraded toolchain floors."""
@@ -481,11 +520,19 @@ def test_toolchain_version_pins() -> None:
     pixi_deps = cast("dict[str, object]", pixi_data["dependencies"])
     assert _parse_min_version(str(pixi_deps["cmake"])) >= (4, 5, 0)
     assert _parse_min_version(str(pixi_deps["clang"])) >= (23, 1, 5)
+    assert _parse_min_version(str(pixi_deps["clang-tools"])) >= (23, 1, 5)
     assert _parse_min_version(str(pixi_deps["ccache"])) >= (4, 14, 3)
-    assert _parse_min_version(str(pixi_deps["pyyaml"])) >= (6, 0, 3)
+    assert "pyyaml" not in pixi_deps, (
+        "pyyaml must resolve from PyPI via pyproject.toml editable lc-dsa-practice"
+    )
 
     pixi_pypi = cast("dict[str, object]", pixi_data["pypi-dependencies"])
     assert _parse_min_version(str(pixi_pypi["pytest-asyncio"])) >= (1, 5, 0)
+    editable_entry = pixi_pypi.get("lc-dsa-practice")
+    assert isinstance(editable_entry, dict)
+    editable_map = cast("dict[str, object]", editable_entry)
+    assert editable_map.get("path") == "."
+    assert editable_map.get("editable") is True
 
     pyproject_data = _load_toml_dict(REPO_ROOT / "pyproject.toml")
     project_table = cast("dict[str, object]", pyproject_data["project"])
@@ -502,29 +549,7 @@ def test_toolchain_version_pins() -> None:
         _extract_requirement_spec(test_group, "pytest-asyncio")
     ) >= (1, 5, 0)
 
-    precommit_path = REPO_ROOT / ".pre-commit-config.yaml"
-    precommit_text = precommit_path.read_text(encoding="utf-8")
-    precommit_data = _load_yaml_dict(precommit_path)
-    repos = cast("list[object]", precommit_data["repos"])
-    clang_format_repos = [
-        cast("dict[str, object]", r)
-        for r in repos
-        if isinstance(r, dict)
-        and cast("dict[str, object]", r).get("repo")
-        == "https://github.com/pre-commit/mirrors-clang-format"
-    ]
-    assert len(clang_format_repos) == 1
-    clang_format_frozen = re.search(
-        r"mirrors-clang-format[\s\S]{0,160}#\s*frozen:\s*v(\d+\.\d+\.\d+)\b",
-        precommit_text,
-    )
-    assert clang_format_frozen is not None, (
-        ".pre-commit-config.yaml must pin mirrors-clang-format with '# frozen: vX.Y.Z'"
-    )
-    frozen_tuple = tuple(int(part) for part in clang_format_frozen.group(1).split("."))
-    assert frozen_tuple >= (23, 1, 5), (
-        ".pre-commit-config.yaml must pin mirrors-clang-format >= v23.1.5"
-    )
+    _assert_local_clang_format_hook(REPO_ROOT / ".pre-commit-config.yaml")
 
 
 @pytest.mark.unit
