@@ -367,6 +367,14 @@ class TestTier1FeatureCoverage:
             "pixi.toml activation.env must set CARGO_TARGET_DIR to build/cargo"
         )
         assert activation_env.get("CARGO_TARGET_DIR", "").endswith("build/cargo")
+        assert "LLVM_COV" not in activation_env, (
+            "pixi.toml activation.env must not export LLVM_COV "
+            "(hijacks cargo-llvm-cov away from rustc's bundled llvm-tools)"
+        )
+        assert "LLVM_PROFDATA" not in activation_env, (
+            "pixi.toml activation.env must not export LLVM_PROFDATA "
+            "(hijacks cargo-llvm-cov away from rustc's bundled llvm-tools)"
+        )
 
     def test_feature29_pre_commit_rust_quality_gates(self) -> None:
         """Feature 29: Verify pre-commit hooks for cargo-fmt and cargo-clippy."""
@@ -1042,6 +1050,28 @@ class TestTier3CrossFeatureCombinations:
         )
         assert clippy_res.returncode == 0, (
             f"cargo clippy failed:\n{clippy_res.stdout}\n{clippy_res.stderr}"
+        )
+
+    def test_cargo_llvm_cov_uses_rustc_llvm_tools_without_mismatch(self) -> None:
+        """Verify cargo-llvm-cov resolves rustc's bundled llvm-tools cleanly."""
+        cargo_bin = shutil.which("cargo")
+        if not cargo_bin:
+            pytest.skip("cargo binary not available in current environment")
+
+        show_env_res = subprocess.run(
+            [cargo_bin, "llvm-cov", "show-env"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert show_env_res.returncode == 0, (
+            f"cargo llvm-cov show-env failed:\n"
+            f"{show_env_res.stdout}\n{show_env_res.stderr}"
+        )
+        combined = show_env_res.stdout + show_env_res.stderr
+        assert "LLVM version mismatch" not in combined, (
+            f"cargo-llvm-cov reported LLVM version mismatch:\n{combined}"
         )
 
 

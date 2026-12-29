@@ -52,13 +52,16 @@ repos:
         pass_filenames: true
 
   # ---------------------------------------------------------------------------
-  # 3. C++ Formatting (Google Style Guide, clang-format 23.1.8)
+  # 3. C/C++ Formatting (Google Style Guide, clang-format pinned in pixi.lock)
   # ---------------------------------------------------------------------------
-  - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: 83fd2c08b5d8d02b304bb024983c775927ca13b3 # frozen: v23.1.8
+  - repo: local
     hooks:
       - id: clang-format
+        name: format C/C++ files (clang-format)
+        entry: pixi run clang-format -i
+        language: system
         types_or: [c++, c]
+        pass_filenames: true
 
   # ---------------------------------------------------------------------------
   # 4. Markdown Formatting & Linting (rumdl v0.4.4)
