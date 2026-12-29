@@ -119,6 +119,7 @@ format-rust = "cargo fmt --all && python -c \"import pathlib, subprocess; files 
 format-rust-check = "cargo fmt --all -- --check && python -c \"import pathlib, subprocess; files = [str(p) for base in ('src/rust/interop', 'examples/interop', 'test/rust/interop') if pathlib.Path(base).is_dir() for p in sorted(pathlib.Path(base).rglob('*.rs')) if 'target' not in p.parts]; subprocess.run(['rustfmt', '--check', '--edition', '2024', *files], check=True) if files else None\""
 format-toml = "tombi format pyproject.toml pixi.toml alire.toml deny.toml .gitleaks.toml Cargo.toml .cargo/config.toml rustfmt.toml clippy.toml src/rust examples/interop test/rust/interop"
 format-toml-check = "tombi format --check pyproject.toml pixi.toml alire.toml deny.toml .gitleaks.toml Cargo.toml .cargo/config.toml rustfmt.toml clippy.toml src/rust examples/interop test/rust/interop && tombi lint pyproject.toml pixi.toml alire.toml deny.toml .gitleaks.toml Cargo.toml .cargo/config.toml rustfmt.toml clippy.toml src/rust examples/interop test/rust/interop"
+install-hooks = "prek install --force --prepare-hooks"
 interop-release = "python scripts/crubit/bootstrap_crubit.py && cmake --workflow --preset interop-release"
 leetcode-mcp = "python -m leetcode_mcp"
 lint = "ruff check"

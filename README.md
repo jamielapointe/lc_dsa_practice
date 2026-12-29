@@ -47,6 +47,7 @@ Prerequisites: Linux (x86-64 or aarch64) or macOS (Apple Silicon) and [Pixi](htt
 git clone git@github.com:jamielapointe/lc_dsa_practice.git
 cd lc_dsa_practice
 pixi install
+pixi run install-hooks # install prek Git pre-commit hook shim
 pixi run test          # C++ (dev-debug preset), Python, and Rust tests
 pixi run pre-commit    # every formatter, linter, and security hook
 ```
@@ -112,6 +113,7 @@ pixi run typecheck            # basedpyright (strict) && ty check
 pixi run audit                # deptry, pip-audit, and Cargo supply-chain audit (workspace + interop)
 pixi run notebook-check       # marimo check --strict on notebooks/
 pixi run lint-md              # rumdl
+pixi run install-hooks        # install prek Git pre-commit hook shim and prepare hook envs
 pixi run pre-commit           # prek over the whole tree
 ```
 

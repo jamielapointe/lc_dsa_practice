@@ -1,18 +1,18 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "marimo>=0.26.0",
+#     "marimo>=0.26.1",
 #     "polars>=2.1.0",
 #     "numpy>=2.5.4",
 #     "nutpie>=0.16.0",
 #     "pymc>=6.3.2",
 #     "scipy>=1.18.1",
-#     "arviz-base>=1.3.1",
-#     "arviz-stats>=1.3.3",
-#     "plotly>=7.1.0",
+#     "arviz-base>=1.4.0",
+#     "arviz-stats>=1.4.0",
+#     "plotly>=7.3.0",
 #     "pydantic>=2.14.3",
 #     "pytest>=9.2.0",
-#     "cyclopts>=5.5.0",
+#     "cyclopts>=5.10.0",
 #     "structlog>=26.1.0",
 # ]
 # ///

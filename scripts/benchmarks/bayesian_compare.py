@@ -2,12 +2,12 @@
 # /// script
 # requires-python = ">=3.15"
 # dependencies = [
-#     "arviz-base>=1.3.1",
-#     "arviz-stats>=1.3.3",
-#     "cyclopts>=5.5.0",
+#     "arviz-base>=1.4.0",
+#     "arviz-stats>=1.4.0",
+#     "cyclopts>=5.10.0",
 #     "numpy>=2.5.4",
 #     "nutpie>=0.16.0",
-#     "plotly>=7.1.0",
+#     "plotly>=7.3.0",
 #     "polars>=2.1.0",
 #     "pymc>=6.3.2",
 #     "scipy>=1.18.1",
