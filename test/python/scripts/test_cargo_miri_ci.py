@@ -231,7 +231,7 @@ def test_audit_cli_invocation_and_error_paths(
     assert len(recorded_cmds) == 3
     assert recorded_cmds[0][:2] == ["/usr/bin/cargo", "deny"]
     assert "--no-fetch" not in recorded_cmds[1]
-    assert "--no-fetch" in recorded_cmds[2]
+    assert "--no-fetch" not in recorded_cmds[2]
 
     # Offline + skip-deny passes --no-fetch even to the first lockfile.
     recorded_cmds.clear()

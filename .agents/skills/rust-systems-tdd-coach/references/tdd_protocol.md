@@ -74,7 +74,8 @@ would immediately break repository-wide pre-commit hooks and remote CI.
    name = "<exercise_slug>"
    version = "0.1.0"
    edition = "2024"
-   rust-version = "1.100"
+   rust-version = "1.101"
+   license = "MIT"
    publish = false
 
    [workspace]

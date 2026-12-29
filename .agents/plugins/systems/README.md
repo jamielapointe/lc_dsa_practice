@@ -1,6 +1,6 @@
 # Systems Practice Antigravity Plugin (safety-oriented C++23, C23 & Rust)
 
-Scaffolds low-level / embedded-style C++23, ISO C23, and Rust 1.100+ practice components for the **systems** track from a free-form problem statement.
+Scaffolds low-level / embedded-style C++23, ISO C23, and Rust (Edition 2024) practice components for the **systems** track from a free-form problem statement.
 LeetCode rarely covers this kind of problem, so there is no lookup service: the prompt *is* the problem, and the skill turns it into a requirements spec, a
 documented API outline with stubs, and a red test suite.
 
@@ -21,7 +21,7 @@ as a development host).
         ├── spec.md           # Requirements spec template and ID / traceability rules
         ├── safety.md         # Memory, error handling, concurrency, portability, standards pointers
         ├── cpp.md            # C++23 / C23 header outline, stub rules, CMake registration
-        ├── rust.md           # Rust 1.100+ module layout, const generics, scoped unsafe, test tiers
+        ├── rust.md           # Rust (Edition 2024) module layout, const generics, scoped unsafe, test tiers
         └── testing.md        # Test tiers, harness API, thread / process / fault-injection patterns
 ```
 
@@ -45,7 +45,7 @@ and a subscriber reads from.
 The agent asks only about choices that change the API or the test oracle (for example overwrite-oldest versus back-pressure), records the rest as
 assumptions, and generates:
 
-| Output | C++23 / ISO C23 | Rust 1.100+ |
+| Output | C++23 / ISO C23 | Rust (Edition 2024) |
 | --- | --- | --- |
 | Requirements spec | `docs/systems/<name>.md` | `docs/systems/<name>.md` |
 | API + implementation outline | `src/include/systems/<name>.{hpp,h}` | `src/rust/systems/src/<name>.rs` |

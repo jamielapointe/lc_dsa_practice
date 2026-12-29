@@ -14,7 +14,7 @@
 [![Platforms][platform-badge]][ci]
 [![prek][prek-badge]][prek]
 
-LeetCode data-structure and algorithm practice in **C++23**, **ISO C23**, **Python 3.15**, and **Rust 1.100+** (Edition 2024), plus a **systems /
+LeetCode data-structure and algorithm practice in **C++23**, **ISO C23**, **Python 3.15**, and **Rust (Edition 2024)**, plus a **systems /
 embedded-style C++23, ISO C23, and Rust** tree, a **14-module pure SPARK Ada 2022 Gold & bare-metal ARM64 PL011 MMIO** formal verification track, and **Crubit
 interop**. Everything (CMake 4.5+, LLVM/Clang 23.1.5+, `CMakePresets.json` v11, Alire / GNATprove, dependencies, tasks, CI) is managed with
 [Pixi](https://pixi.sh) (`>= 0.84.2`) and conda-forge under the [`MIT` License](LICENSE).
@@ -33,10 +33,11 @@ interop**. Everything (CMake 4.5+, LLVM/Clang 23.1.5+, `CMakePresets.json` v11, 
 | Crubit C++23 <-> Rust 2024 Interop | `src/{include,cpp,rust}/interop/crubit`, `examples/interop/crubit`, `docs/interop/crubit.md`, `scripts/crubit/` | `test/{cpp,rust}/interop/crubit` | `interop::crubit` / `rs_*` / `cc_*` |
 | SPARK Ada 2022 Gold & Bare-Metal ARM64 MMIO | `src/spark`, `examples/ada/baremetal_uart_mmio`, `scripts/tools/spark_practice*.py` | `test/aunit`, `test/python/test_spark_practice.py` | Alire crate `spark_katas` (`alire.toml`) |
 
-The systems track holds low-level building blocks written in an embedded-friendly style across modern C++23, strict ISO C23, and idiomatic Rust 1.100+ (fixed
-capacity, no steady-state heap, no STL containers, explicit concurrency). It includes `BoundedFifo` / `bounded_fifo`, `ShmPubSub` (`ShmChannel` / `shm_channel`,
-wait-free SPMS shared-memory pub/sub), `ProcessRendezvous` / `process_rendezvous`, `bitmap_flip`, `bit_pattern`, `huffman_tree`, and `priority_scheduler`, plus
-`systems/platform.{hpp,h}` (OS capability flags) and a GoogleTest support library for multi-thread, multi-process, and fault-injection tests.
+The systems track holds low-level building blocks written in an embedded-friendly style across modern C++23, strict ISO C23, and idiomatic Rust (Edition 2024;
+fixed capacity, no steady-state heap, no STL containers, explicit concurrency). It includes `BoundedFifo` / `bounded_fifo`, `ShmPubSub` (`ShmChannel` /
+`shm_channel`, wait-free SPMS shared-memory pub/sub), `ProcessRendezvous` / `process_rendezvous`, `bitmap_flip`, `bit_pattern`, `huffman_tree`, and
+`priority_scheduler`, plus `systems/platform.{hpp,h}` (OS capability flags) and a GoogleTest support library for multi-thread, multi-process, and
+fault-injection tests.
 
 ## Quickstart
 
@@ -84,7 +85,7 @@ pixi run cov-python           # pytest-cov, gate >= 85%
 # via `pixi run cmake --preset <name>` / `cmake --install build/dev-release` (CPS `PACKAGE_INFO` + SPDX 3.0.1 `SBOM`)
 
 # Crubit C++23 <-> Rust 2024 Interop
-pixi run crubit-bootstrap     # clone pinned Crubit, verify Rust 1.100.0 sysroot, build generators
+pixi run crubit-bootstrap     # clone pinned Crubit, verify Rust 1.101.0 sysroot, build generators
 pixi run test-interop         # configure, build, and test interop suite (interop-debug)
 pixi run interop-release      # configure, build, and test interop suite with LTO (interop-release)
 pixi run examples-interop     # build C++23 and Rust 2024 interop showcase demos
@@ -233,7 +234,7 @@ variant-record Simplex HSM `Contract_Cases`, plus the freestanding ARMv8-A PL011
 - **C++23 & ISO C23**: CMake 4.5+ (`CMD_NON_TARGET_DIRECTIVE`, `FILE_SET HEADERS`/`SOURCES`, CPS `PACKAGE_INFO`, SPDX 3.0.1 `SBOM` with `SPDX_LICENSE "MIT"`),
   LLVM/Clang 23.1.5+, clang-format (Google), clang-tidy (`WarningsAsErrors: "*"`), pure `-std=c23` ABI/feature checks (`systems_c23_test`),
   `-fno-exceptions -fno-rtti` systems gate (`cpp-systems-no-rtti`), ASan, UBSan, TSan, 85% line coverage.
-- **Rust**: Rust 1.100+ (Edition 2024, `resolver = "3"`), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (`unsafe_op_in_unsafe_fn` and
+- **Rust**: Rust (Edition 2024, `resolver = "3"`), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (`unsafe_op_in_unsafe_fn` and
   `undocumented_unsafe_blocks` denied), `cargo test --workspace`, strict-provenance Miri verification on `systems` (`miri-systems`), Cargo supply-chain audit
   (`audit`), 85% line coverage (`cov-rust`), and bidirectional Crubit interop (`test-interop`, `interop-release`, `clippy-interop`).
 - **Python**: Python 3.15 (`PEP 649` native annotations, `TID251` bans `from __future__ import annotations`), ruff (23 families, 88 cols, double quotes,

@@ -1,7 +1,7 @@
 # LeetCode Practice Antigravity Plugin (C++23, Python & Rust) and MCP Server
 
-Automates setting up LeetCode DSA practice problems in modern **C++23** (CMake + Google Test), **Python 3.15** (pytest 9+), or **Rust 1.100+** (cargo test).
-The user must tell the skill which language to use (`cpp`, `python`, or `rust`).
+Automates setting up LeetCode DSA practice problems in modern **C++23** (CMake + Google Test), **Python 3.15** (pytest 9+), or **Rust (Edition 2024)** (cargo
+test). The user must tell the skill which language to use (`cpp`, `python`, or `rust`).
 
 ## Architecture
 
@@ -18,7 +18,7 @@ The plugin bundles a custom Python MCP server (`leetcode-mcp`) and the `leetcode
 │   └── references/
 │       ├── cpp.md         # C++23 / CMake / Google Test templates
 │       ├── python.md      # Python 3.15 / pytest 9+ templates
-│       └── rust.md        # Rust 1.100+ / cargo test templates
+│       └── rust.md        # Rust (Edition 2024) / cargo test templates
 ├── src/leetcode_mcp/      # MCP server (client.py, models.py, server.py, exceptions.py)
 └── tests/                 # Unit tests (mocked + hypothesis) & opt-in live tests (-m live)
 ```
@@ -95,7 +95,7 @@ shell history:
 - Automatic `~/.env` / `~/.config/leetcode/credentials.env` credential resolution and live connection-pool hot-reload without restarting `leetcode-mcp`.
 - Cloudflare-resilient client: pooled `httpx.AsyncClient`, PEP 814 `frozendict` headers, `asyncio.timeout`, exponential backoff on HTTP 429/5xx.
 - Mathematical exponent preservation (`<sup>4</sup>` becomes `^4`) and clean HTML to Markdown conversion.
-- C++23, Python 3.15, and Rust 1.100+ starter snippets are returned (`cpp_snippet`, `python_snippet`, `rust_snippet`).
+- C++23, Python 3.15, and Rust (Edition 2024) starter snippets are returned (`cpp_snippet`, `python_snippet`, `rust_snippet`).
 - Strict stdio protocol compliance: `structlog` JSON logs go strictly to `stderr` (`0` bytes on `stdout`), and secret cookie values never appear in logs or
   errors.
 

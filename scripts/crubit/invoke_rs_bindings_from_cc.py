@@ -327,7 +327,7 @@ def _render_cargo_toml(
         f"name = {json.dumps(crate_name)}",
         'version = "0.1.0"',
         'edition = "2024"',
-        'rust-version = "1.100"',
+        'rust-version = "1.101"',
         "publish = false",
         "",
         "[workspace]",

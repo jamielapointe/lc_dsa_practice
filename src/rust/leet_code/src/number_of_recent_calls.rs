@@ -101,13 +101,13 @@ impl RecentRequestTracker {
 
     /// Returns the number of requests currently retained in the active window.
     #[must_use]
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.queue.len()
     }
 
     /// Returns `true` if no requests are currently retained in the window.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.queue.is_empty()
     }
 

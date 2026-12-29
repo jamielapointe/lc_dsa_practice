@@ -1,9 +1,9 @@
 ---
 name: systems-setup
 description: >-
-  Scaffolds a low-level / embedded-style C++23, ISO C23, or Rust 1.100+ practice component in the systems track from a free-form problem statement (no website
-  lookup). Produces an ASPICE-style requirements spec with traceable IDs, a documented header or module and stub implementation that outline the work (no
-  solution), CMake/Cargo registration, and a comprehensive test suite (functional, boundary, resource, multi-thread, plus multi-process and fault-injection
+  Scaffolds a low-level / embedded-style C++23, ISO C23, or Rust (Edition 2024) practice component in the systems track from a free-form problem statement (no
+  website lookup). Produces an ASPICE-style requirements spec with traceable IDs, a documented header or module and stub implementation that outline the work
+  (no solution), CMake/Cargo registration, and a comprehensive test suite (functional, boundary, resource, multi-thread, plus multi-process and fault-injection
   tiers where applicable) starting in the TDD red state under automotive / robotics constraints (ISO 26262 mindset, MISRA C++:2023 / C23, zero steady-state
   heap, no panics/exceptions or RTTI). Do NOT use for LeetCode DSA algorithm puzzles (use leetcode-setup), implementing working solutions instead of TDD-red
   stubs, or editing existing systems components and repository configuration.
@@ -17,8 +17,8 @@ description: >-
 - **c-pro**: Strict ISO C23 (`-std=c23`), `<stdbit.h>`, `<stdckdint.h>`, `[[nodiscard]]`, CERT C / MISRA C alignment (C23 path).
 - **cmake-pro**: Target-based CMake 4.5+, Presets v11, `FILE_SET` (`HEADERS`/`SOURCES`), `systems_add_library` / `systems_c_add_library`, CPS `PACKAGE_INFO`,
   SPDX 3.0.1 `SBOM`, CTest labels, gersemi (C++/C23 path).
-- **rust-pro**: Modern Rust 1.100+ (Edition 2024) safety-critical systems software, zero-allocation real-time paths, lock-free concurrency, Google Rust
-  Styleguide (Rust path).
+- **rust-pro**: Modern Rust (Edition 2024) safety-critical systems software, zero-allocation real-time paths, lock-free concurrency, Google Rust Styleguide
+  (Rust path).
 - **python-pro**: Only for the traceability checker (`scripts/ci/check_systems_traceability.py`).
 
 ---
@@ -40,7 +40,7 @@ description: >-
 
 ## Inputs
 
-There is no lookup service: **the user's prompt is the problem statement.** Supported languages: C++23 (`cpp`, default), ISO C23 (`c`), and Rust 1.100+
+There is no lookup service: **the user's prompt is the problem statement.** Supported languages: C++23 (`cpp`, default), ISO C23 (`c`), and Rust (Edition 2024)
 (`rust`). Extract:
 
 | Item | Example (shared-memory pub/sub) |
@@ -64,7 +64,7 @@ There is no lookup service: **the user's prompt is the problem statement.** Supp
 
 ## Repository layout
 
-| Purpose | C++23 (`cpp`) | ISO C23 (`c`) | Rust 1.100+ (`rust`) |
+| Purpose | C++23 (`cpp`) | ISO C23 (`c`) | Rust (Edition 2024) (`rust`) |
 | --- | --- | --- | --- |
 | Requirements spec | `docs/systems/<name>.md` | `docs/systems/<name>.md` | `docs/systems/<name>.md` |
 | Public API (+ outline) | `src/include/systems/<name>.hpp` | `src/include/systems/<name>.h` | `src/rust/systems/src/<name>.rs` |
