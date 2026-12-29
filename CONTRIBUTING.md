@@ -37,7 +37,7 @@ This guide covers the development workflow, security policies, dependency mainte
    pixi run cpp-benchmark   # Google Benchmark suite workflow (local only, never on CI)
    pixi run cpp-benchmark-build # build benchmark executable
    pixi run shm-pubsub-example  # run multi-process SPMC shared-memory camera example + verifier
-   pixi run crubit-bootstrap    # clone pinned Crubit, verify Rust 1.100.0 sysroot, build generators
+   pixi run crubit-bootstrap    # clone pinned Crubit, verify Rust 1.101.0 sysroot, build generators
    pixi run test-interop        # build and test Crubit C++23 <-> Rust 2024 interop suite (Debug)
    pixi run interop-release     # build and test Crubit C++23 <-> Rust 2024 interop suite (Release/LTO)
    pixi run examples-interop    # build C++23 and Rust 2024 Crubit showcase demo executables
@@ -69,7 +69,7 @@ This guide covers the development workflow, security policies, dependency mainte
   `CMakePresets.json` Schema v11 (`pixi run cmake --workflow --preset <name>` for `dev-debug`, `ci-debug`, `dev-release`, `systems-no-rtti`, `asan`,
   `ubsan`, `tsan`, `coverage`, `benchmark`, `interop-*`; plus `sysroot-release`, `cross-aarch64`, and `cross-riscv64` configure/build presets), never an ad hoc
   configure.
-- Rust crates target `1.100+` (`edition = "2024"`, `resolver = "3"`, `rust-version = "1.100"`; Crubit's hermetic sysroot pins `1.100.0`).
+- Rust crates target Rust (Edition 2024, `resolver = "3"`, `rust-version = "1.101"`; Crubit's hermetic sysroot pins `1.101.0`).
   `pixi run miri-systems` verifies `src/rust/systems` under strict-provenance Miri (caching the nightly toolchain/sysroot in `build/miri/` and isolating
   ephemeral artifacts in `build/miri-target/`), and `pixi run audit` audits both root `Cargo.lock` and standalone interop crates alongside Python dependencies.
 - Python 3.15 (`PEP 649` native annotations; `TID251` bans `from __future__ import annotations`; `PEP 810` `lazy import`, `PEP 814` `frozendict`,

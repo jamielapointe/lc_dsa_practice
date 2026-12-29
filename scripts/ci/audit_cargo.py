@@ -264,8 +264,8 @@ def run_cargo_audit(options: AuditOptions) -> list[Path]:
         logger.info("Running cargo-deny workspace policy check", config=str(deny_cfg))
         _run_command(deny_cmd, cwd=root)
 
-    for idx, lockfile in enumerate(lockfiles):
-        no_fetch = options.offline or idx > 0
+    for lockfile in lockfiles:
+        no_fetch = options.offline
         audit_cmd = [
             cargo_bin,
             "audit",

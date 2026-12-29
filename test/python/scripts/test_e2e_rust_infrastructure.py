@@ -30,7 +30,7 @@ from scripts.ci import check_systems_traceability as trace
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 # Expected Rust configuration constants
-EXPECTED_RUST_VERSION = "1.100"
+EXPECTED_RUST_VERSION = "1.101"
 EXPECTED_RUST_EDITION = "2024"
 EXPECTED_CARGO_TARGET_DIR = "build/cargo"
 EXPECTED_RUSTFMT_MAX_WIDTH = 100

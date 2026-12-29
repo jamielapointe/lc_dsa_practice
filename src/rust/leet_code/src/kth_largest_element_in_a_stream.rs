@@ -142,7 +142,7 @@ impl KthLargestStream {
     /// Returns the number of elements currently retained in the bounded state
     /// (`<= self.k()`).
     #[must_use]
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.min_heap.len()
     }
 
@@ -150,7 +150,7 @@ impl KthLargestStream {
     /// only before the first [`Self::add`] when initialized with `k = 1` and
     /// `nums = &[]`).
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.min_heap.is_empty()
     }
 

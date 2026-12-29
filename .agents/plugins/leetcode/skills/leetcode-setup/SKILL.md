@@ -1,8 +1,8 @@
 ---
 name: leetcode-setup
 description: >-
-  Sets up Free and LeetCode Premium DSA practice problems in modern C++23 (CMake + Google Test), Python 3.15 (pytest 9+), or Rust 1.100+ (cargo test) in this
-  repository. The user MUST specify the language (cpp, python, or rust); ask if it is missing. Fetches problem data via the leetcode MCP server (tool
+  Sets up Free and LeetCode Premium DSA practice problems in modern C++23 (CMake + Google Test), Python 3.15 (pytest 9+), or Rust (Edition 2024) (cargo test)
+  in this repository. The user MUST specify the language (cpp, python, or rust); ask if it is missing. Fetches problem data via the leetcode MCP server (tool
   get_problem), then generates documented headers or modules, stub implementations that build cleanly, and comprehensive 4-tier test suites that start in the
   TDD red state. Do NOT use for implementing the solution algorithm, scaffolding low-level systems components under src/{cpp,c,rust}/systems/ (use
   systems-setup), or general project configuration.
@@ -16,7 +16,7 @@ description: >-
 - **cmake-pro**: Target-based CMake 4.5+, Presets v11, `FILE_SET` (`HEADERS`/`SOURCES`), `leet_code_add_library`, CPS `PACKAGE_INFO`, SPDX 3.0.1 `SBOM`, CTest
   (C++ path).
 - **python-pro**: Python 3.15, Pixi (`>= 0.84.2`), ruff, basedpyright, ty, pytest 9+, hypothesis (Python path and MCP server).
-- **rust-pro**: Modern Rust 1.100+ (Edition 2024), zero-allocation, Google Rust Styleguide, strict clippy, cargo (Rust path).
+- **rust-pro**: Modern Rust (Edition 2024), zero-allocation, Google Rust Styleguide, strict clippy, cargo (Rust path).
 
 ---
 
@@ -24,7 +24,7 @@ description: >-
 
 - The user asks to "set up", "initialize", "add", or "scaffold" a LeetCode problem, e.g. "Set up LeetCode #2 in C++", "Scaffold LeetCode two-sum in Python",
   or "Set up LeetCode #1 in Rust".
-- A developer wants to start the Test-Driven Development (TDD) cycle for a LeetCode problem in C++23, Python 3.15, or Rust 1.100+.
+- A developer wants to start the Test-Driven Development (TDD) cycle for a LeetCode problem in C++23, Python 3.15, or Rust (Edition 2024).
 
 ## Do not use this skill when
 

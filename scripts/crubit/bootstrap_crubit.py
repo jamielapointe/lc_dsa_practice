@@ -6,9 +6,9 @@
 #     "structlog>=26.1.0",
 # ]
 # ///
-"""Idempotent bootstrapper for Google Crubit and its pinned Rust 1.100.0 sysroot.
+"""Idempotent bootstrapper for Google Crubit and its pinned Rust 1.101.0 sysroot.
 
-Downloads and SHA-256-verifies the official Rust ``1.100.0`` (``2026-11-12``)
+Downloads and SHA-256-verifies the official Rust ``1.101.0`` (``2026-12-24``)
 toolchain and ``rustc-dev`` tarballs, clones Google Crubit at a pinned commit,
 builds ``cargo-cpp_api_from_rust``, ``cc_bindings_from_rs``, and
 ``rs_bindings_from_cc``, and emits ``crubit_paths.cmake`` and
@@ -75,8 +75,8 @@ DEFAULT_CRUBIT_DIR: Final[Path] = Path("build/crubit")
 
 CRUBIT_COMMIT = "b7805b5d09574033ec3144d59715a539a4f652b0"
 CRUBIT_REPO_URL = "https://github.com/google/crubit.git"
-RUST_VERSION = "1.100.0"
-RUST_DIST_DATE = "2026-11-12"
+RUST_VERSION = "1.101.0"
+RUST_DIST_DATE = "2026-12-24"
 RUST_DIST_BASE_URL = f"https://static.rust-lang.org/dist/{RUST_DIST_DATE}"
 TOOL_SCHEMA_VERSION = 1
 
@@ -121,18 +121,18 @@ TOOLCHAIN_SPECS: Final[frozendict[str, ToolchainTarballSpec]] = frozendict[
 ]() | {
     "x86_64-unknown-linux-gnu": ToolchainTarballSpec(
         triple="x86_64-unknown-linux-gnu",
-        rust_sha256="98ee6bec240e1cfe944f17e7092412dc5ef6e008484bb668c6936d35a7d15acd",
-        rustc_dev_sha256="d392d050c615f9aa85b46e6267c1d2a72ca41d8b2216a13895c872a2ee18cac6",
+        rust_sha256="1ca5a637c974ee38f38baf6d2bc697d87dc9c221579982d00b44a179f67a8858",
+        rustc_dev_sha256="406e34407b5832a81d8135db92aa32fb95a02309909d6acc13c6284137e4f96a",
     ),
     "aarch64-unknown-linux-gnu": ToolchainTarballSpec(
         triple="aarch64-unknown-linux-gnu",
-        rust_sha256="a21f6a21818df07c1e2e7addb570af5444b3fa9dd61e3a207f4fb1c5a5e665c9",
-        rustc_dev_sha256="43e8dac7efe0c7063323510ab902fd5df8bcefe8198d2b7971d6ded58c4e26f3",
+        rust_sha256="e220bb96590b2916669dc431dda267366907fdedfc5a9e6877cf47cb70e93d17",
+        rustc_dev_sha256="363c865cb19009fa1f0f2935e65963dfbeb9bcd962e476c06f3c580eeea54316",
     ),
     "aarch64-apple-darwin": ToolchainTarballSpec(
         triple="aarch64-apple-darwin",
-        rust_sha256="68ba729fe20df0f74309ef55ffbe518fc982177f327651b06112ef11e8e1de0d",
-        rustc_dev_sha256="a53dde67b486c9f33b5e6412a361c86223cdc2a4536572caba0148463840a254",
+        rust_sha256="c0fdffa51b000e7f7a4bb80d3d230a83cf2da4d7161793093d379fe8c1ec2a9e",
+        rustc_dev_sha256="cc302b0e7e72d17c40c621b25aa2dafd634db6f08fe28a73260bb9597c6be6b4",
     ),
 }
 
@@ -164,7 +164,7 @@ class CrubitLayout:
 
     @property
     def sysroot_dir(self) -> Path:
-        """Installed Rust ``1.100.0`` sysroot prefix."""
+        """Installed Rust ``1.101.0`` sysroot prefix."""
         return self.toolchain_dir / "sysroot"
 
     @property
@@ -510,7 +510,7 @@ def _has_rustc_dev(sysroot_dir: Path, triple: str) -> bool:
 
 
 def ensure_rust_sysroot(layout: CrubitLayout, spec: ToolchainTarballSpec) -> None:
-    """Downloads, verifies, and installs Rust 1.100.0 + rustc-dev into ``sysroot_dir``.
+    """Downloads, verifies, and installs Rust 1.101.0 + rustc-dev into ``sysroot_dir``.
 
     Args:
         layout: Crubit directory layout.
@@ -1127,7 +1127,7 @@ def check_bootstrap(layout: CrubitLayout, triple: str) -> bool:
 
 
 def bootstrap(crubit_dir: Path, *, jobs: int | None = None) -> dict[str, str]:
-    """Bootstraps the pinned Crubit source, Rust 1.100.0 sysroot, and tools idempotently.
+    """Bootstraps the pinned Crubit source, Rust 1.101.0 sysroot, and tools idempotently.
 
     Args:
         crubit_dir: Target root directory (typically ``build/crubit``).
