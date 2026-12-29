@@ -15,11 +15,13 @@ when their target artifacts are not yet created, ensuring that test runs remain 
 throughout incremental development.
 """
 
+import os
 import re
 import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import cast
 
 import pytest
 import yaml
@@ -330,6 +332,11 @@ class TestTier1FeatureCoverage:
         # Dependencies check
         pixi_deps = data.get("dependencies", {})
         assert "rust" in pixi_deps, "pixi.toml must declare rust dependency"
+        assert "mise" in pixi_deps, "pixi.toml must declare Pixi-hosted mise dependency"
+        for decoupled_cli in ("cargo-audit", "cargo-deny", "cargo-llvm-cov"):
+            assert decoupled_cli not in pixi_deps, (
+                f"{decoupled_cli} must be managed by mise.toml, not conda-forge pixi.toml"
+            )
 
         # Tasks check
         pixi_tasks = data.get("tasks", {})
@@ -345,14 +352,39 @@ class TestTier1FeatureCoverage:
             "format-rust",
             "format-rust-check",
             "cov-rust",
+            "tools-bootstrap",
+            "tools-lock-check",
         ]
         for task_name in expected_tasks:
             assert task_name in pixi_tasks, f"Missing Pixi task: {task_name}"
 
+        assert pixi_tasks["tools-bootstrap"] == "mise install --locked"
+        assert pixi_tasks["tools-lock-check"] == "mise lock --check"
+        for mise_task_name in ("audit", "cov-rust"):
+            raw_task_spec = pixi_tasks[mise_task_name]
+            assert isinstance(raw_task_spec, dict), (
+                f"Pixi task {mise_task_name!r} must use table syntax with depends-on"
+            )
+            task_spec = cast("dict[str, object]", raw_task_spec)
+            task_depends = cast("list[str]", task_spec.get("depends-on", []))
+            assert "tools-bootstrap" in task_depends, (
+                f"Pixi task {mise_task_name!r} must depend on 'tools-bootstrap'"
+            )
+            assert "mise exec --" in str(task_spec.get("cmd", "")), (
+                f"Pixi task {mise_task_name!r} must invoke tools via 'mise exec --'"
+            )
+        for toml_task in ("format-toml", "format-toml-check"):
+            task_cmd = str(pixi_tasks.get(toml_task, ""))
+            assert "mise.toml" in task_cmd, f"{toml_task} must cover mise.toml"
+            assert "mise.lock" not in task_cmd, f"{toml_task} must not format mise.lock"
+
         # Verify aggregate task 'test' includes test-rust
         test_task = pixi_tasks.get("test", {})
         if isinstance(test_task, dict):
-            depends_on = test_task.get("depends-on", [])
+            depends_on = cast(
+                "list[str]",
+                cast("dict[str, object]", test_task).get("depends-on", []),
+            )
             assert "test-rust" in depends_on, (
                 'Pixi task "test" must depend on "test-rust"'
             )
@@ -375,6 +407,128 @@ class TestTier1FeatureCoverage:
             "pixi.toml activation.env must not export LLVM_PROFDATA "
             "(hijacks cargo-llvm-cov away from rustc's bundled llvm-tools)"
         )
+        expected_mise_env = {
+            "MISE_DATA_DIR": "$PIXI_PROJECT_ROOT/build/mise",
+            "MISE_CACHE_DIR": "$PIXI_PROJECT_ROOT/build/mise-cache",
+            "MISE_STATE_DIR": "$PIXI_PROJECT_ROOT/build/mise/state",
+            "MISE_TRUSTED_CONFIG_PATHS": "$PIXI_PROJECT_ROOT",
+            "MISE_GLOBAL_CONFIG_FILE": "$PIXI_PROJECT_ROOT/build/mise/global.toml",
+            "MISE_SYSTEM_CONFIG_FILE": "$PIXI_PROJECT_ROOT/build/mise/system.toml",
+            "MISE_IGNORED_CONFIG_PATHS": "$HOME/.config/mise",
+        }
+        for env_key, env_val in expected_mise_env.items():
+            assert activation_env.get(env_key) == env_val, (
+                f"pixi.toml activation.env[{env_key!r}] must be {env_val!r}, "
+                f"got {activation_env.get(env_key)!r}"
+            )
+
+    def test_mise_manifest_settings_and_pins(self) -> None:
+        """Verify mise.toml settings, exact semver pins, floor versions, and gitignore."""
+        mise_toml_path = REPO_ROOT / "mise.toml"
+        assert mise_toml_path.is_file(), "mise.toml must exist at repository root"
+
+        mise_cfg = tomllib.loads(mise_toml_path.read_text(encoding="utf-8"))
+        settings = mise_cfg.get("settings", {})
+        assert settings.get("lockfile") is True
+        assert settings.get("locked") is True
+        assert settings.get("locked_require_checksum") is True
+        assert settings.get("locked_verify_provenance") is False
+        assert settings.get("lockfile_platforms") == [
+            "linux-x64",
+            "linux-arm64",
+            "macos-arm64",
+        ]
+        assert settings.get("minimum_release_age") == "3d"
+        assert settings.get("github_attestations") is True
+        assert settings.get("aqua", {}).get("github_attestations") is True
+
+        min_versions = {
+            "aqua:rustsec/rustsec/cargo-audit": (0, 23, 0),
+            "aqua:EmbarkStudios/cargo-deny": (0, 22, 3),
+            "aqua:taiki-e/cargo-llvm-cov": (0, 9, 4),
+        }
+        raw_tools = mise_cfg.get("tools", {})
+        assert isinstance(raw_tools, dict)
+        tools = cast("dict[str, object]", raw_tools)
+        assert set(tools) == set(min_versions), (
+            f"mise.toml [tools] keys mismatch: got {set(tools)!r}"
+        )
+        for tool_key, min_ver in min_versions.items():
+            ver = tools[tool_key]
+            assert isinstance(ver, str), (
+                f"mise.toml must pin string version for {tool_key}, got {ver!r}"
+            )
+            assert re.fullmatch(r"\d+\.\d+\.\d+", ver), (
+                f"mise.toml must pin exact X.Y.Z semver for {tool_key}, got {ver!r}"
+            )
+            parsed = tuple(int(part) for part in ver.split("."))
+            assert parsed >= min_ver, (
+                f"mise.toml pin for {tool_key} ({ver}) below minimum {min_ver}"
+            )
+
+        gitignore_lines = {
+            line.strip()
+            for line in (REPO_ROOT / ".gitignore")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        }
+        for local_ignore in (
+            "mise.local.toml",
+            "mise.local.lock",
+            ".mise/locks/mise.local/",
+        ):
+            assert local_ignore in gitignore_lines, (
+                f".gitignore must ignore {local_ignore}"
+            )
+
+    def test_mise_three_platform_lockfile_and_offline_check(self) -> None:
+        """Verify 3-platform SHA-256 coverage in mise.lock and offline mise lock --check."""
+        mise_lock_path = REPO_ROOT / "mise.lock"
+        assert mise_lock_path.is_file(), "mise.lock must exist at repository root"
+
+        expected_tools = cast(
+            "dict[str, str]",
+            tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))[
+                "tools"
+            ],
+        )
+        lock_tools = tomllib.loads(mise_lock_path.read_text(encoding="utf-8")).get(
+            "tools", {}
+        )
+        for tool_key, expected_ver in expected_tools.items():
+            entries = lock_tools.get(tool_key, [])
+            assert len(entries) == 1, f"Expected 1 lock entry for {tool_key}"
+            entry = entries[0]
+            assert entry.get("version") == expected_ver
+            for plat in ("linux-x64", "linux-arm64", "macos-arm64"):
+                raw_plat_cfg = entry.get(f"platforms.{plat}")
+                assert isinstance(raw_plat_cfg, dict), (
+                    f"mise.lock missing platform {plat!r} for {tool_key}"
+                )
+                plat_cfg = cast("dict[str, object]", raw_plat_cfg)
+                assert re.fullmatch(
+                    r"sha256:[0-9a-f]{64}", str(plat_cfg.get("checksum", ""))
+                ), f"Invalid SHA-256 checksum for {tool_key} ({plat})"
+                assert str(plat_cfg.get("url", "")).startswith("https://github.com/"), (
+                    f"Expected HTTPS GitHub release URL for {tool_key} ({plat})"
+                )
+                if tool_key == "aqua:taiki-e/cargo-llvm-cov":
+                    assert plat_cfg.get("provenance") == "github-attestations"
+
+        mise_bin = shutil.which("mise")
+        if mise_bin:
+            lock_res = subprocess.run(
+                [mise_bin, "lock", "--check"],
+                cwd=REPO_ROOT,
+                env=os.environ | {"MISE_OFFLINE": "1"},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert lock_res.returncode == 0, (
+                f"Offline mise lock --check failed:\n"
+                f"{lock_res.stdout}\n{lock_res.stderr}"
+            )
 
     def test_feature29_pre_commit_rust_quality_gates(self) -> None:
         """Feature 29: Verify pre-commit hooks for cargo-fmt and cargo-clippy."""
@@ -1053,20 +1207,34 @@ class TestTier3CrossFeatureCombinations:
         )
 
     def test_cargo_llvm_cov_uses_rustc_llvm_tools_without_mismatch(self) -> None:
-        """Verify cargo-llvm-cov resolves rustc's bundled llvm-tools cleanly."""
+        """Verify mise-managed cargo-llvm-cov resolves rustc's bundled llvm-tools cleanly."""
         cargo_bin = shutil.which("cargo")
-        if not cargo_bin:
-            pytest.skip("cargo binary not available in current environment")
+        mise_bin = shutil.which("mise")
+        if not cargo_bin or not mise_bin:
+            pytest.skip("cargo or mise binary not available in current environment")
+
+        which_res = subprocess.run(
+            [mise_bin, "which", "cargo-llvm-cov"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if which_res.returncode != 0:
+            pytest.skip(
+                "cargo-llvm-cov not yet bootstrapped in build/mise "
+                "(run `pixi run tools-bootstrap`)"
+            )
 
         show_env_res = subprocess.run(
-            [cargo_bin, "llvm-cov", "show-env"],
+            [mise_bin, "exec", "--", cargo_bin, "llvm-cov", "show-env"],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,
             check=False,
         )
         assert show_env_res.returncode == 0, (
-            f"cargo llvm-cov show-env failed:\n"
+            f"mise exec -- cargo llvm-cov show-env failed:\n"
             f"{show_env_res.stdout}\n{show_env_res.stderr}"
         )
         combined = show_env_res.stdout + show_env_res.stderr

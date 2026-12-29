@@ -147,6 +147,11 @@ data/
 .env
 .env.*
 
+# mise local overrides (project mise.toml and mise.lock are tracked)
+mise.local.toml
+mise.local.lock
+.mise/locks/mise.local/
+
 # Operating System & IDE Metadata
 .DS_Store
 ._*

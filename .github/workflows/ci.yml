@@ -40,12 +40,27 @@ jobs:
       - name: Verify Pixi lockfile consistency
         run: pixi lock --check
 
+      - name: Cache mise CLI tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/mise
+          key: mise-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'mise.lock') }}
+          restore-keys: |
+            mise-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Verify mise lockfile consistency
+        env:
+          MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pixi run tools-lock-check
+
       - name: Run pre-commit hooks
         env:
           SKIP: no-commit-to-branch
         run: pixi run pre-commit --show-diff-on-failure
 
       - name: Run Python and Cargo dependency and vulnerability audit
+        env:
+          MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pixi run audit
 
       - name: Check Marimo notebooks
@@ -289,7 +304,17 @@ jobs:
           restore-keys: |
             cargo-cov-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Cache mise CLI tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/mise
+          key: mise-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'mise.lock') }}
+          restore-keys: |
+            mise-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build, test, and enforce Rust line coverage (>= 85%)
+        env:
+          MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pixi run cov-rust --lcov --output-path lcov.info
 
       - name: Upload coverage artifact

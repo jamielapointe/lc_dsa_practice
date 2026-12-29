@@ -32,9 +32,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.46.1-bootstrap_h59bd682_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/c-ares-1.34.9-hebe6cf0_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-audit-0.22.1-hb17b654_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-deny-0.22.3-hf19af3b_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-llvm-cov-0.9.4-h8569b68_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ccache-4.14.4-hc79d485_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/clang-23-23.1.7-default_h599d93d_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/clang-23.1.7-default_cfg_h11195c0_0.conda
@@ -93,6 +90,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/llvm-openmp-23.1.7-h7148c6a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/llvm-tools-23-23.1.7-hff5219a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/llvm-tools-23.1.7-h7148c6a_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/mise-2026.12.21-h54314d6_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ninja-1.13.2-h171cf75_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/numpy-2.5.5-py315h50affdf_1.conda
@@ -258,9 +256,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/binutils_impl_linux-aarch64-2.46.1-bootstrap_h7a78c10_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/bzip2-1.0.8-h4777abc_10.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/c-ares-1.34.9-h29ee22c_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cargo-audit-0.22.1-h069e38c_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cargo-deny-0.22.3-h328a733_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cargo-llvm-cov-0.9.4-h7f76633_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/ccache-4.14.4-ha3df5d6_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-23-23.1.7-default_hd9ba2b8_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/clang-23.1.7-default_cfg_ha192195_0.conda
@@ -316,6 +311,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/llvm-openmp-23.1.7-hde6636f_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/llvm-tools-23-23.1.7-h4911939_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/llvm-tools-23.1.7-hde6636f_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/mise-2026.12.21-hd213365_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/ncurses-6.6-h2b6f883_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/ninja-1.13.2-hdc560ac_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/numpy-2.5.5-py315hd081b43_1.conda
@@ -486,9 +482,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/benchmark-1.10.0-h6111c0a_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/bzip2-1.0.8-h4e30115_10.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/c-ares-1.34.9-h74c22ad_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-audit-0.22.1-h6fdd925_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-deny-0.22.3-h4140662_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-llvm-cov-0.9.4-h7e7f2c9_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ccache-4.14.4-hf962abd_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cctools-1030.6.3-llvm23_1_h54b4f4b_7.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cctools_impl_osx-arm64-1030.6.3-llvm23_1_hf5e010b_7.conda
@@ -544,6 +537,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/llvm-openmp-23.1.7-ha11b98b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/llvm-tools-23-23.1.7-hdfa3884_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/llvm-tools-23.1.7-ha11b98b_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/mise-2026.12.21-heb080a2_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ncurses-6.6-he64c551_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ninja-1.13.2-h3feff0a_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/numpy-2.5.5-py315h3699dd1_1.conda
@@ -786,46 +780,6 @@ packages:
     - c-ares >=1.34.9,<2.0a0
   size: 233759
   timestamp: 1792507024648
-- conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-audit-0.22.1-hb17b654_0.conda
-  sha256: dc0d51012c6ef6b1f5e2e41ab38700692493113e37591b71b69c0536e44492a5
-  md5: 2619739164c9edb4a6cbd41a4455eb6b
-  depends:
-  - __glibc >=2.17,<3.0.a0
-  - libgcc >=14
-  constrains:
-  - __glibc >=2.17
-  license: Apache-2.0 OR MIT
-  purls: []
-  run_exports: {}
-  size: 5318095
-  timestamp: 1771402755844
-- conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-deny-0.22.3-hf19af3b_0.conda
-  sha256: f5b357d6e0ad64abfef84ac867776d5009e27f7fe6e6428a3fff8819aab5f748
-  md5: cfd4b82fc25ab76e0d8555f72741e76c
-  depends:
-  - __glibc >=2.17,<3.0.a0
-  - libgcc >=15
-  constrains:
-  - __glibc >=2.17
-  license: Apache-2.0 OR MIT
-  purls: []
-  run_exports: {}
-  size: 4587691
-  timestamp: 1796300624988
-- conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-llvm-cov-0.9.4-h8569b68_0.conda
-  sha256: 118d3507bffa83b62ba2ddc45d1b20cb9829d6dd08e62bc55973d865108751f9
-  md5: 9d36b5ea7483f3f726a77c1e7628109c
-  depends:
-  - __glibc >=2.17,<3.0.a0
-  - libgcc >=15
-  constrains:
-  - __glibc >=2.17
-  license: Apache-2.0
-  license_family: Apache
-  purls: []
-  run_exports: {}
-  size: 1383250
-  timestamp: 1796581940545
 - conda: https://conda.anaconda.org/conda-forge/linux-64/ccache-4.14.4-hc79d485_0.conda
   sha256: a85538882e79556bc70c3c8c9f9038c51f801cb0d8b50b5a6ecd000fcdf6816b
   md5: 10db8c6b323ba02cf545a94757668581
@@ -1804,6 +1758,20 @@ packages:
   run_exports: {}
   size: 51900
   timestamp: 1796195945046
+- conda: https://conda.anaconda.org/conda-forge/linux-64/mise-2026.12.21-h54314d6_0.conda
+  sha256: b7066c96ba31f0300721388ac60cfc6a5f607b7cecdd4c68e4e9d75d4413da93
+  md5: 322624f68b07d8dba3f60b087f7428e7
+  depends:
+  - libgcc >=15
+  - __glibc >=2.17,<3.0.a0
+  - openssl >=3.5.10,<4.0a0
+  constrains:
+  - __glibc >=2.17
+  license: MIT
+  purls: []
+  run_exports: {}
+  size: 84427995
+  timestamp: 1798506345847
 - conda: https://conda.anaconda.org/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda
   sha256: 5d46557214ed184381dafe835b7c94a474a1c3b307a08a250b1ea4779b44ffb3
   md5: ee6c0cd80a60961a1f48aa3e0b91f986
@@ -2090,43 +2058,6 @@ packages:
     - c-ares >=1.34.9,<2.0a0
   size: 246798
   timestamp: 1792507030564
-- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cargo-audit-0.22.1-h069e38c_0.conda
-  sha256: f0ab998e956edc91a2d6909b1250eea0fc3e9850dc6bb802b1149e96372d432d
-  md5: b837358158618a18bfa0448796a29c03
-  depends:
-  - libgcc >=14
-  constrains:
-  - __glibc >=2.17
-  license: Apache-2.0 OR MIT
-  purls: []
-  run_exports: {}
-  size: 5153241
-  timestamp: 1771402777436
-- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cargo-deny-0.22.3-h328a733_0.conda
-  sha256: 0233b41c24aa5233b6bcf8aab6b70d89d968ca98d54c0d09e55f9b65281a6276
-  md5: b60a025c19824de295d2fdbc0437a3c7
-  depends:
-  - libgcc >=15
-  constrains:
-  - __glibc >=2.17
-  license: Apache-2.0 OR MIT
-  purls: []
-  run_exports: {}
-  size: 4474742
-  timestamp: 1796300630756
-- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/cargo-llvm-cov-0.9.4-h7f76633_0.conda
-  sha256: 8b3e8a76c00134aacaddc629c19cb9c3a96c559c5637ed7e70bfc2a69e05c72c
-  md5: 93bfa90585ec9832dded2f1e263c435a
-  depends:
-  - libgcc >=15
-  constrains:
-  - __glibc >=2.17
-  license: Apache-2.0
-  license_family: Apache
-  purls: []
-  run_exports: {}
-  size: 1272867
-  timestamp: 1796581865420
 - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/ccache-4.14.4-ha3df5d6_0.conda
   sha256: 0dd7c16323331d2e22e9f273fa317d0b2cd3a7457af30b47dce8be3b7b35e336
   md5: 0419fe8dd1d4965fa36acebe85023fa9
@@ -3009,6 +2940,19 @@ packages:
   run_exports: {}
   size: 51559
   timestamp: 1796195695742
+- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/mise-2026.12.21-hd213365_0.conda
+  sha256: d4d84932faaa260041ca0c65c0485a63b2d6fc26eccfa7f59d940073a3ea347c
+  md5: 3bf23ba758c2545926820bd34803f43c
+  depends:
+  - libgcc >=15
+  - openssl >=3.5.10,<4.0a0
+  constrains:
+  - __glibc >=2.17
+  license: MIT
+  purls: []
+  run_exports: {}
+  size: 80057400
+  timestamp: 1798506344563
 - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/ncurses-6.6-h2b6f883_1.conda
   sha256: d69a04914139627f0a6bfd19412d6c7f1e37edc896af84a6011e07e8bc1e69fa
   md5: c3b4349171ca987ff33a1de61f7b3f96
@@ -3526,43 +3470,6 @@ packages:
     - c-ares >=1.34.9,<2.0a0
   size: 201979
   timestamp: 1792507050139
-- conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-audit-0.22.1-h6fdd925_0.conda
-  sha256: 178a64dbb0f823a1a38567cdacf1f553d043327b6db70e83920f5738ba8c2970
-  md5: cc4f31dded0b6ecceddaef7eafc8e55a
-  depends:
-  - __osx >=11.0
-  constrains:
-  - __osx >=11.0
-  license: Apache-2.0 OR MIT
-  purls: []
-  run_exports: {}
-  size: 4911337
-  timestamp: 1771402802055
-- conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-deny-0.22.3-h4140662_0.conda
-  sha256: a372f92d118056d2f03b33413d59adb036a7c1359bb2bdd9f9416b4bfd9216a2
-  md5: 1198d94a1c74c544c931399b82b4995e
-  depends:
-  - __osx >=11.0
-  constrains:
-  - __osx >=11.0
-  license: Apache-2.0 OR MIT
-  purls: []
-  run_exports: {}
-  size: 4341624
-  timestamp: 1796300688044
-- conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-llvm-cov-0.9.4-h7e7f2c9_0.conda
-  sha256: 48ecb2f5490c85b0dd423ff110054bccf8b8299f8c3dc911fa945221f71bd7d3
-  md5: c2a684f2728a07039f451222c6ffe987
-  depends:
-  - __osx >=11.0
-  constrains:
-  - __osx >=11.0
-  license: Apache-2.0
-  license_family: Apache
-  purls: []
-  run_exports: {}
-  size: 1201716
-  timestamp: 1796581886397
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ccache-4.14.4-hf962abd_0.conda
   sha256: 25507fa795161f0c83f08712ef0ae424fd9bbe3bddfb7f276a7c432319045f83
   md5: 22c210a59fc2e1253330707b3ab83a2e
@@ -4452,6 +4359,18 @@ packages:
   run_exports: {}
   size: 51915
   timestamp: 1796190615688
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/mise-2026.12.21-heb080a2_0.conda
+  sha256: c5ea3525b8546f9f65fb37c5ca74d94f007f7d555c5ddd8dc5ea6fb1a8370094
+  md5: 9e787717ddce090edf11f6c1847e7379
+  depends:
+  - __osx >=11.0
+  constrains:
+  - __osx >=11.0
+  license: MIT
+  purls: []
+  run_exports: {}
+  size: 77097061
+  timestamp: 1798506352001
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ncurses-6.6-he64c551_1.conda
   sha256: 7024a48c8c0d0114ed4ab53c76bf9275d50e91ba7cea367a9aead638d3c29c68
   md5: 3dfa0d0316dc246cd44937a557de4501

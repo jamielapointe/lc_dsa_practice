@@ -420,6 +420,7 @@ def validate_cache_isolation(workflow: dict[str, object]) -> None:
             seen_restore_prefixes[prefix] = job_id
 
     _validate_rust_and_miri_caches(jobs)
+    _validate_mise_caches(jobs)
     _validate_alire_cache(jobs)
 
 
@@ -501,6 +502,46 @@ def _validate_miri_cache(rust_test_caches: list[dict[str, object]]) -> None:
     ):
         msg = f"Invalid Miri cache configuration: key={miri_key!r}, restore={miri_restore!r}"
         raise ValueError(msg)
+
+
+def _validate_mise_caches(jobs: dict[str, dict[str, object]]) -> None:
+    """Verifies `build/mise` caching on `lint-and-hygiene` and `rust-coverage` only.
+
+    Args:
+        jobs: Mapping of all workflow jobs.
+
+    Raises:
+        ValueError: If `build/mise` cache steps are missing, misconfigured, or
+            present on jobs that do not invoke `mise` (such as `rust-tests`).
+    """
+    expected_mise_jobs = frozenset({"lint-and-hygiene", "rust-coverage"})
+    expected_mise_prefix = "mise-${{ runner.os }}-${{ runner.arch }}-"
+    expected_mise_key = "mise-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'mise.lock') }}"
+
+    for job_id, job in jobs.items():
+        mise_cfgs = [
+            cfg
+            for cfg in _cache_steps_for_job(job, job_id)
+            if _multiline_items(cfg.get("path")) == ("build/mise",)
+        ]
+        if job_id not in expected_mise_jobs:
+            if mise_cfgs:
+                msg = f"jobs.{job_id} must not cache path='build/mise'"
+                raise ValueError(msg)
+            continue
+
+        if len(mise_cfgs) != 1:
+            msg = f"jobs.{job_id} must define exactly one path='build/mise' cache step"
+            raise ValueError(msg)
+
+        mise_key = str(mise_cfgs[0].get("key", ""))
+        mise_restore = _multiline_items(mise_cfgs[0].get("restore-keys"))
+        if mise_key != expected_mise_key or mise_restore != (expected_mise_prefix,):
+            msg = (
+                f"Invalid mise cache configuration on jobs.{job_id}: "
+                f"key={mise_key!r}, restore={mise_restore!r}"
+            )
+            raise ValueError(msg)
 
 
 def _validate_alire_cache(jobs: dict[str, dict[str, object]]) -> None:
@@ -594,6 +635,37 @@ class TestContinuousIntegrationWorkflow:
         raw_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
         workflow = _load_workflow(raw_yaml)
         validate_cache_isolation(workflow)
+
+    def test_wires_mise_lock_check_and_github_token_env(self) -> None:
+        """Verify mise lockfile check and MISE_GITHUB_TOKEN wiring in CI."""
+        workflow = _load_workflow(CI_WORKFLOW_PATH.read_text(encoding="utf-8"))
+        jobs = _get_jobs(workflow)
+
+        lint_steps = {
+            str(step.get("name")): step
+            for step in _get_steps(jobs["lint-and-hygiene"], "lint-and-hygiene")
+        }
+        lock_step = lint_steps["Verify mise lockfile consistency"]
+        assert str(lock_step.get("run", "")).strip() == "pixi run tools-lock-check"
+        for step_name in (
+            "Verify mise lockfile consistency",
+            "Run Python and Cargo dependency and vulnerability audit",
+        ):
+            step_env = _as_str_dict(
+                lint_steps[step_name].get("env"),
+                f"lint-and-hygiene {step_name} env",
+            )
+            assert step_env.get("MISE_GITHUB_TOKEN") == "${{ secrets.GITHUB_TOKEN }}"
+
+        rust_cov_steps = {
+            str(step.get("name")): step
+            for step in _get_steps(jobs["rust-coverage"], "rust-coverage")
+        }
+        cov_step = rust_cov_steps[
+            "Build, test, and enforce Rust line coverage (>= 85%)"
+        ]
+        cov_env = _as_str_dict(cov_step.get("env"), "rust-coverage cov step env")
+        assert cov_env.get("MISE_GITHUB_TOKEN") == "${{ secrets.GITHUB_TOKEN }}"
 
     def test_wires_no_rtti_miri_and_cargo_audit_gates_without_benchmarks(self) -> None:
         """Verify new Issue #106 gates run in CI while benchmarks stay local-only."""
@@ -712,6 +784,31 @@ class TestWorkflowValidatorBoundaryCases:
         )
         workflow = _load_workflow(raw_yaml)
         with pytest.raises(ValueError, match="rust-coverage Cargo cache"):
+            validate_cache_isolation(workflow)
+
+    def test_rejects_misconfigured_or_extraneous_mise_cache(self) -> None:
+        """Reject stale mise cache keys or caching build/mise on rust-tests."""
+        bad_key_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8").replace(
+            "hashFiles('mise.toml', 'mise.lock')",
+            "hashFiles('mise.toml')",
+            1,
+        )
+        with pytest.raises(ValueError, match="Invalid mise cache configuration"):
+            validate_cache_isolation(_load_workflow(bad_key_yaml))
+
+        workflow = _load_workflow(CI_WORKFLOW_PATH.read_text(encoding="utf-8"))
+        jobs = _get_jobs(workflow)
+        rust_tests_steps = cast("list[object]", jobs["rust-tests"]["steps"])
+        rust_tests_steps.append({
+            "name": "Extraneous mise cache",
+            "uses": EXPECTED_CACHE_ACTION,
+            "with": {
+                "path": "build/mise",
+                "key": "mise-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'mise.lock') }}",
+                "restore-keys": "mise-${{ runner.os }}-${{ runner.arch }}-",
+            },
+        })
+        with pytest.raises(ValueError, match="must not cache path='build/mise'"):
             validate_cache_isolation(workflow)
 
     def test_accepts_sha_pinned_subpath_action_and_rejects_tag_ref(self) -> None:
