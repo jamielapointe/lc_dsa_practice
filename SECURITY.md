@@ -57,5 +57,7 @@ This repository enforces automated security, cryptographic provenance, and suppl
 - **Release-Age Cooldowns:** Native 3-day supply-chain cooldowns are enforced live in `pixi.toml` (`[workspace.exclude-newer]` and
   `[workspace.pypi-exclude-newer]`, `cutoff = "3d"`) and `mise.toml` (`minimum_release_age = "3d"`), paired with Renovate's global
   `minimumReleaseAge: "3 days"` and 4-day safety buffer (`minimumReleaseAge: "4 days"` on `pixi`, `pep621`, `pep723`, and `mise`, with
-  `lockFileMaintenance.minimumReleaseAge: null`). Temporary Dec 28–29 exemptions in `pixi.toml` are prunable after `2027-01-01 02:00Z` via
-  `pixi workspace exclude-newer prune` (and `pixi workspace exclude-newer unexempt --pypi gersemi tombi`, tracked in Issue #135).
+  `lockFileMaintenance.minimumReleaseAge: null`). Temporary Dec 27–30 exemptions in `pixi.toml` are prunable after `2027-01-02 09:00Z` via
+  `pixi workspace exclude-newer prune` and
+  `pixi workspace exclude-newer unexempt --pypi annotated-types gersemi httpcore2 httpx2 rumdl sse-starlette tombi types-pyyaml zizmor` (tracked in
+  Issue #135).

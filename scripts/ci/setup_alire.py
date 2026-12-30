@@ -38,7 +38,7 @@ REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 ALIRE_INDEX_REPO_URL: Final[str] = "https://github.com/alire-project/alire-index"
 
 # renovate: datasource=git-refs depName=https://github.com/alire-project/alire-index currentValue=stable-1.4.0
-ALIRE_INDEX_COMMIT: Final[str] = "6a306241fed2469d504be07d09089b0779f7bbd5"
+ALIRE_INDEX_COMMIT: Final[str] = "cf049fde493c48c2c3bd72c072a976ba6b366899"
 
 GNAT_LINUX_VERSION: Final[str] = "16.1.0"
 GNAT_MACOS27_VERSION: Final[str] = "16.2.0-pre0"
