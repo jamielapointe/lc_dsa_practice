@@ -123,6 +123,23 @@
   // ===========================================================================
   "packageRules": [
     {
+      "description": "Add a 24-hour buffer above native 3-day Pixi and mise cutoffs to prevent 72h boundary and repodata timestamp-skew solve failures",
+      "matchManagers": [
+        "pixi",
+        "pep621",
+        "pep723",
+        "mise"
+      ],
+      "minimumReleaseAge": "4 days"
+    },
+    {
+      "description": "Keep lockFileMaintenance exempt from Renovate minimumReleaseAge (native 3-day Pixi/mise cutoffs guard lockfile refreshes)",
+      "matchUpdateTypes": [
+        "lockFileMaintenance"
+      ],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Suppress false-positive 1-year abandonment warnings on mature slow-cadence foundational packages",
       "matchPackageNames": [
         "ninja",

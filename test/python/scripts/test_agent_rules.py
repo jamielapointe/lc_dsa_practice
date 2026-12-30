@@ -519,6 +519,25 @@ class TestRepositoryAgentRules:
         assert "LICENSE" in text
         assert "MIT" in text
 
+    def test_agents_md_documents_live_cooldowns_evergreen(self) -> None:
+        """Verify AGENTS.md documents live Pixi 3d & Renovate 4d cooldowns cleanly."""
+        text = AGENTS_MD_PATH.read_text(encoding="utf-8")
+        assert "exclude-newer" in text
+        assert "pypi-exclude-newer" in text
+        assert "renovate.json5" in text
+        assert "4 days" in text
+        assert "2026-12-31" not in text
+        assert "Pixi `exclude-newer` in #135" not in text
+
+        findings: list[Finding] = []
+        scan_evergreen_and_secrets(
+            text,
+            "AGENTS.md",
+            findings,
+            check_evg003=True,
+        )
+        assert not findings, f"AGENTS.md failed evergreen/secret hygiene: {findings!r}"
+
     def test_retired_go_rule_is_absent(self) -> None:
         """Verify retired .agents/rules/go.md rule has been removed."""
         assert not (RULES_DIR / "go.md").exists(), (
@@ -808,11 +827,13 @@ class TestAgenticHygieneToolchainGuards:
         assert any(finding.code is HygieneCode.EVG003 for finding in findings)
 
     def test_evg003_allows_evergreen_unversioned_toolchain_references(self) -> None:
-        """Allow evergreen references to mise, tombi, zizmor, cargo-*, and alr."""
+        """Allow evergreen references to mise, tombi, zizmor, cargo-*, alr, and cooldowns."""
         evergreen = (
             "Pixi-hosted mise pins cargo-audit, cargo-deny, and cargo-llvm-cov in "
-            "mise.toml/mise.lock; tombi formats TOML, zizmor audits workflows, and "
-            "alr drives SPARK Ada 2022 katas.\n"
+            "mise.toml/mise.lock (3d cooldown); pixi.toml enforces 3d exclude-newer "
+            "and pypi-exclude-newer cutoffs alongside Renovate's 4 days buffer; "
+            "tombi formats TOML, zizmor audits workflows, and alr drives SPARK Ada "
+            "2022 katas.\n"
         )
         findings: list[Finding] = []
         scan_evergreen_and_secrets(

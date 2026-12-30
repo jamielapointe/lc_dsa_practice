@@ -190,21 +190,22 @@ flowchart TD
 | **3** | Non-PyPI standalone static CLIs with signed 3-platform GitHub Releases (`cargo-audit`, `cargo-deny`, `cargo-llvm-cov`) | **Decouple permanently to Pixi-hosted `mise` (`aqua:`)** | Trigger immediately when security/audit CLIs lag `> 7d` or monorepo autotick breaks. Never maintain broken third-party CLI feedstocks. |
 | **4** | First-party language toolchains & low-churn C/Go system tools | **Hybrid (`alr` / `rust_dist.py` / `conda-forge`)** | Ada/SPARK (`alr`) and Crubit/Miri (`rust_dist.py`) stay first-party. Stable `rust`/`rust-src` remain on `conda-forge` until both contingency triggers hold; `ccache`/`actionlint` remain on `conda-forge` unless stalled `> 30d` or CVE-impacted. |
 
-#### Supply-Chain Cooldown & Security Posture (Live vs. Scheduled in #135)
+#### Supply-Chain Cooldown & Security Posture (Live)
 
-- **Live today (`main`):**
-  - `renovate.json5` enforces global `minimumReleaseAge: "3 days"` across all managers (`lockFileMaintenance.minimumReleaseAge: null` is required so weekly
-    lockfile refresh branches do not stall awaiting a single package timestamp).
-  - `mise.toml` enforces native `minimum_release_age = "3d"`, exact tool version pins (preventing `mise lock --bump` from bypassing cooldowns),
-    `locked_require_checksum = true`, and lock-time GitHub Artifact Attestations (`github_attestations = true`).
-  - Workflows enforce 40-char SHA-pinned Actions, least-privilege `permissions: { contents: read }`, `persist-credentials: false`, `actionlint`, `zizmor`,
-    CodeQL (`security-extended`), and OpenSSF Scorecard SARIF uploads (`test/python/scripts/test_ci_workflow.py` locks all 20 required ruleset check-run
-    names).
-- **Scheduled in Issue #135 (after `2026-12-31 15:00Z`):**
-  - Enable Pixi-native `exclude-newer = "3d"` and `pypi-exclude-newer = "3d"` under `[workspace]` in `pixi.toml` (supported by `requires-pixi = ">=0.86.0"`)
-    to close the transitive cooldown gap on `pixi.lock` during `lockFileMaintenance`.
-  - Pair Pixi's `"3d"` cutoff with a 24h safety buffer in `renovate.json5` (`minimumReleaseAge: "4 days"` on `pixi`, `pep621`, `pep723`, and `mise`) so
-    every Renovate PR is guaranteed satisfiable despite conda/PyPI repodata timestamp skew.
+- **`pixi.toml` native 3-day cutoffs:** `[workspace.exclude-newer]` (`cutoff = "3d"`) and `[workspace.pypi-exclude-newer]` (`cutoff = "3d"`, supported by
+  `requires-pixi = ">=0.86.0"`) enforce a 3-day release-age floor directly inside Pixi's conda and PyPI solvers, closing the transitive cooldown gap on
+  `pixi.lock` during weekly `lockFileMaintenance`. Temporary exemptions for already-locked Dec 28–29 releases (`mise`, `rust`/`rust-src`/`rust-std-*` with
+  explicit version+cutoff bounds; `gersemi`/`tombi` direct PyPI pins) can be pruned after `2027-01-01 02:00Z` via
+  `pixi workspace exclude-newer prune` and `pixi workspace exclude-newer unexempt --pypi gersemi tombi` (tracked in Issue #135).
+- **`mise.toml` native 3-day cutoff & attestations:** Enforces native `minimum_release_age = "3d"`, exact tool version pins (preventing `mise lock --bump`
+  from bypassing cooldowns), `locked_require_checksum = true`, and lock-time GitHub Artifact Attestations (`github_attestations = true`).
+- **`renovate.json5` global 3-day cooldown + 4-day buffer:** Enforces global `minimumReleaseAge: "3 days"` across all managers, paired with a 24-hour safety
+  buffer (`minimumReleaseAge: "4 days"` on `pixi`, `pep621`, `pep723`, and `mise`) so every Renovate PR is guaranteed satisfiable despite conda/PyPI/mise
+  repodata timestamp skew (`lockFileMaintenance.minimumReleaseAge: null` remains required so weekly lockfile refresh branches do not stall awaiting a single
+  package timestamp while native 3-day solver cutoffs guard transitive resolutions).
+- **Workflow & contract verification:** Workflows enforce 40-char SHA-pinned Actions, least-privilege `permissions: { contents: read }`,
+  `persist-credentials: false`, `actionlint`, `zizmor`, CodeQL (`security-extended`), and OpenSSF Scorecard SARIF uploads
+  (`test/python/scripts/test_ci_workflow.py` locks all 20 required ruleset check-run names plus the Pixi 3-day / Renovate 4-day cooldown contract).
 
 ## 4. Consequences & Operational Guardrails
 

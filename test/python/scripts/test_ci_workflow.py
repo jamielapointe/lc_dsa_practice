@@ -19,6 +19,7 @@ cache-isolation, and verification-gate invariants:
 """
 
 import itertools
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -33,6 +34,19 @@ CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 SCORECARD_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "scorecard.yml"
 CODEQL_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "codeql.yml"
 SECURITY_POLICY_PATH = REPO_ROOT / "SECURITY.md"
+PIXI_MANIFEST_PATH = REPO_ROOT / "pixi.toml"
+RENOVATE_CONFIG_PATH = REPO_ROOT / "renovate.json5"
+
+EXPECTED_PIXI_EXCLUDE_NEWER_CUTOFF = "3d"
+EXPECTED_RENOVATE_GLOBAL_RELEASE_AGE = "3 days"
+EXPECTED_RENOVATE_BUFFER_RELEASE_AGE = "4 days"
+EXPECTED_RENOVATE_BUFFER_MANAGERS = frozenset({
+    "pixi",
+    "pep621",
+    "pep723",
+    "mise",
+})
+JSON5_TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
 
 EXPECTED_CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 SHA_PINNED_USES_RE = re.compile(
@@ -786,8 +800,238 @@ class TestContinuousIntegrationWorkflow:
 
     def test_lean_pixi_environments_lockfile_isolation(self) -> None:
         """Verify ci-cpp, ci-rust, and ci-spark enforce no-build=true and 0 sdists."""
-        _assert_lean_pixi_manifest_config(REPO_ROOT / "pixi.toml")
+        _assert_lean_pixi_manifest_config(PIXI_MANIFEST_PATH)
         _assert_lean_pixi_lockfile_isolation(REPO_ROOT / "pixi.lock")
+
+    def test_enforces_pixi_native_cooldowns_and_renovate_buffer(self) -> None:
+        """Verify live Pixi 3d exclude-newer cutoffs and Renovate 4d buffer contract."""
+        pixi_data = cast(
+            "dict[str, object]",
+            tomllib.loads(PIXI_MANIFEST_PATH.read_text(encoding="utf-8")),
+        )
+        renovate_data = _load_json5_mapping(
+            RENOVATE_CONFIG_PATH.read_text(encoding="utf-8"),
+            "renovate.json5",
+        )
+        validate_supply_chain_cooldowns(pixi_data, renovate_data)
+
+
+def _strip_json5_comments(raw_text: str) -> str:
+    """Removes JSON5 `//` and `/* ... */` comments while preserving string literals.
+
+    Args:
+        raw_text: Raw UTF-8 JSON5 document text.
+
+    Returns:
+        Comment-stripped JSON text suitable for `json.loads`.
+    """
+    return JSON5_TOKEN_RE.sub(
+        lambda match: match.group(0) if match.group(0).startswith('"') else "",
+        raw_text,
+    )
+
+
+def _load_json5_mapping(raw_text: str, context: str) -> dict[str, object]:
+    """Parses a JSON5 document (with comments) into a string-keyed dictionary.
+
+    Args:
+        raw_text: Raw UTF-8 JSON5 text.
+        context: Human-readable label for error reporting.
+
+    Returns:
+        Parsed top-level mapping with string keys.
+    """
+    parsed: object = json.loads(_strip_json5_comments(raw_text))
+    return _as_str_dict(parsed, context)
+
+
+def _extract_exclude_newer_cutoff(raw_value: object, context: str) -> str:
+    """Extracts the cutoff string from a Pixi `exclude-newer` setting.
+
+    Supports both bare string form (`exclude-newer = "3d"`) and table form
+    (`[workspace.exclude-newer]` with `cutoff = "3d"` and optional `exemptions`)
+    so the check remains valid before and after `pixi workspace exclude-newer prune`.
+
+    Args:
+        raw_value: Parsed TOML value of `exclude-newer` or `pypi-exclude-newer`.
+        context: Human-readable location label for diagnostics.
+
+    Returns:
+        Non-empty cutoff string.
+
+    Raises:
+        ValueError: If the setting is missing or does not specify a string `cutoff`.
+    """
+    if isinstance(raw_value, str) and raw_value.strip():
+        return raw_value.strip()
+    if isinstance(raw_value, dict):
+        table = _as_str_dict(cast("object", raw_value), context)
+        cutoff = table.get("cutoff")
+        if isinstance(cutoff, str) and cutoff.strip():
+            return cutoff.strip()
+    msg = f"{context} must define a non-empty string cutoff, got {raw_value!r}"
+    raise ValueError(msg)
+
+
+def validate_supply_chain_cooldowns(
+    pixi_data: dict[str, object],
+    renovate_data: dict[str, object],
+) -> None:
+    """Validates Pixi native 3d cutoffs and Renovate 4d buffer invariants.
+
+    Intentionally does not hardcode temporary `exemptions` entries so the
+    contract continues passing unchanged after `pixi workspace exclude-newer prune`.
+
+    Args:
+        pixi_data: Parsed `pixi.toml` mapping.
+        renovate_data: Parsed `renovate.json5` mapping.
+
+    Raises:
+        ValueError: If Pixi native cutoffs, Renovate 4-day buffer rules, or
+            `lockFileMaintenance.minimumReleaseAge: null` deviate from policy.
+    """
+    workspace = _as_str_dict(pixi_data.get("workspace"), "pixi.workspace")
+    conda_cutoff = _extract_exclude_newer_cutoff(
+        workspace.get("exclude-newer"),
+        "pixi.workspace.exclude-newer",
+    )
+    if conda_cutoff != EXPECTED_PIXI_EXCLUDE_NEWER_CUTOFF:
+        msg = (
+            f"pixi.workspace.exclude-newer cutoff must be "
+            f"{EXPECTED_PIXI_EXCLUDE_NEWER_CUTOFF!r}, got {conda_cutoff!r}"
+        )
+        raise ValueError(msg)
+
+    pypi_cutoff = _extract_exclude_newer_cutoff(
+        workspace.get("pypi-exclude-newer"),
+        "pixi.workspace.pypi-exclude-newer",
+    )
+    if pypi_cutoff != EXPECTED_PIXI_EXCLUDE_NEWER_CUTOFF:
+        msg = (
+            f"pixi.workspace.pypi-exclude-newer cutoff must be "
+            f"{EXPECTED_PIXI_EXCLUDE_NEWER_CUTOFF!r}, got {pypi_cutoff!r}"
+        )
+        raise ValueError(msg)
+
+    global_age = renovate_data.get("minimumReleaseAge")
+    if global_age != EXPECTED_RENOVATE_GLOBAL_RELEASE_AGE:
+        msg = (
+            f"renovate.json5 minimumReleaseAge must be "
+            f"{EXPECTED_RENOVATE_GLOBAL_RELEASE_AGE!r}, got {global_age!r}"
+        )
+        raise ValueError(msg)
+
+    lfm = _as_str_dict(
+        renovate_data.get("lockFileMaintenance"),
+        "renovate.lockFileMaintenance",
+    )
+    if lfm.get("enabled") is not True:
+        msg = "renovate.lockFileMaintenance.enabled must be True"
+        raise ValueError(msg)
+    if "minimumReleaseAge" not in lfm or lfm["minimumReleaseAge"] is not None:
+        msg = (
+            "renovate.lockFileMaintenance.minimumReleaseAge must remain null, "
+            f"got {lfm.get('minimumReleaseAge')!r}"
+        )
+        raise ValueError(msg)
+
+    _validate_renovate_package_rules(renovate_data.get("packageRules"))
+
+
+def _extract_rule_managers(rule: dict[str, object]) -> set[str] | None:
+    """Extracts string manager names from a Renovate rule's `matchManagers` list.
+
+    Args:
+        rule: Parsed Renovate `packageRules` entry.
+
+    Returns:
+        Set of manager names if `matchManagers` is a list, otherwise `None`.
+    """
+    raw_managers = rule.get("matchManagers")
+    if not isinstance(raw_managers, list):
+        return None
+    return {mgr for mgr in cast("list[object]", raw_managers) if isinstance(mgr, str)}
+
+
+def _is_lfm_release_age_exemption(
+    rule: dict[str, object],
+    managers: set[str] | None,
+) -> bool:
+    """Returns whether a Renovate rule resets `minimumReleaseAge: null` for LFM.
+
+    Args:
+        rule: Parsed Renovate `packageRules` entry.
+        managers: Extracted `matchManagers` set, or `None` if unscoped.
+
+    Returns:
+        `True` if the rule sets `minimumReleaseAge: None` for `lockFileMaintenance`
+        covering at least `pixi` and `mise` (or all managers).
+    """
+    if "minimumReleaseAge" not in rule or rule["minimumReleaseAge"] is not None:
+        return False
+    raw_update_types = rule.get("matchUpdateTypes")
+    if not isinstance(raw_update_types, list):
+        return False
+    has_lfm = "lockFileMaintenance" in cast("list[object]", raw_update_types)
+    covers_lock_managers = managers is None or managers >= {"pixi", "mise"}
+    return has_lfm and covers_lock_managers
+
+
+def _validate_renovate_package_rules(raw_rules: object) -> None:
+    """Validates Renovate 4-day buffer and trailing `lockFileMaintenance` exemption.
+
+    Args:
+        raw_rules: Parsed `packageRules` list from `renovate.json5`.
+
+    Raises:
+        ValueError: If the 4-day buffer rule is absent or if no subsequent
+            `lockFileMaintenance` `minimumReleaseAge: null` override follows all
+            non-null `minimumReleaseAge` rules.
+    """
+    if not isinstance(raw_rules, list) or not raw_rules:
+        msg = "renovate.packageRules must be a non-empty list"
+        raise ValueError(msg)
+
+    buffer_rule_idx: int | None = None
+    last_non_null_release_age_idx: int | None = None
+    lfm_override_idx: int | None = None
+
+    for idx, entry in enumerate(cast("list[object]", raw_rules)):
+        rule = _as_str_dict(entry, f"renovate.packageRules[{idx}]")
+        release_age = rule.get("minimumReleaseAge")
+        if release_age is not None:
+            last_non_null_release_age_idx = idx
+
+        managers = _extract_rule_managers(rule)
+        if (
+            release_age == EXPECTED_RENOVATE_BUFFER_RELEASE_AGE
+            and managers is not None
+            and managers >= EXPECTED_RENOVATE_BUFFER_MANAGERS
+        ):
+            buffer_rule_idx = idx
+
+        if _is_lfm_release_age_exemption(rule, managers):
+            lfm_override_idx = idx
+
+    if buffer_rule_idx is None:
+        msg = (
+            "renovate.packageRules must declare minimumReleaseAge="
+            f"{EXPECTED_RENOVATE_BUFFER_RELEASE_AGE!r} covering "
+            f"{sorted(EXPECTED_RENOVATE_BUFFER_MANAGERS)!r}"
+        )
+        raise ValueError(msg)
+
+    if (
+        lfm_override_idx is None
+        or last_non_null_release_age_idx is None
+        or lfm_override_idx <= last_non_null_release_age_idx
+    ):
+        msg = (
+            "renovate.packageRules must declare a matchUpdateTypes="
+            "['lockFileMaintenance'] rule with minimumReleaseAge=null after the "
+            "4-day buffer rule so lockFileMaintenance is not clobbered"
+        )
+        raise ValueError(msg)
 
 
 def _assert_lean_pixi_manifest_config(pixi_path: Path) -> None:
@@ -953,6 +1197,103 @@ class TestWorkflowValidatorBoundaryCases:
         )
         with pytest.raises(ValueError, match="40-char SHA"):
             validate_uses_pinning(bad_yaml, _load_workflow(bad_yaml))
+
+    def test_cooldown_validator_accepts_pruned_string_and_table_cutoffs(self) -> None:
+        """Accept bare string or table cutoffs so tests survive exemption pruning."""
+        valid_renovate: dict[str, object] = {
+            "minimumReleaseAge": "3 days",
+            "lockFileMaintenance": {"enabled": True, "minimumReleaseAge": None},
+            "packageRules": [
+                {
+                    "matchManagers": ["pixi", "pep621", "pep723", "mise"],
+                    "minimumReleaseAge": "4 days",
+                },
+                {
+                    "matchUpdateTypes": ["lockFileMaintenance"],
+                    "minimumReleaseAge": None,
+                },
+            ],
+        }
+        pruned_string_pixi: dict[str, object] = {
+            "workspace": {
+                "exclude-newer": "3d",
+                "pypi-exclude-newer": "3d",
+            }
+        }
+        pruned_table_pixi: dict[str, object] = {
+            "workspace": {
+                "exclude-newer": {"cutoff": "3d"},
+                "pypi-exclude-newer": {"cutoff": "3d"},
+            }
+        }
+        validate_supply_chain_cooldowns(pruned_string_pixi, valid_renovate)
+        validate_supply_chain_cooldowns(pruned_table_pixi, valid_renovate)
+
+    def test_cooldown_validator_rejects_cutoff_and_renovate_buffer_drift(self) -> None:
+        """Reject missing/wrong Pixi cutoffs, non-null LFM age, or incomplete/misordered rules."""
+        valid_pixi: dict[str, object] = {
+            "workspace": {
+                "exclude-newer": {"cutoff": "3d"},
+                "pypi-exclude-newer": {"cutoff": "3d"},
+            }
+        }
+        buffer_rule: dict[str, object] = {
+            "matchManagers": ["pixi", "pep621", "pep723", "mise"],
+            "minimumReleaseAge": "4 days",
+        }
+        lfm_override_rule: dict[str, object] = {
+            "matchUpdateTypes": ["lockFileMaintenance"],
+            "minimumReleaseAge": None,
+        }
+        valid_renovate: dict[str, object] = {
+            "minimumReleaseAge": "3 days",
+            "lockFileMaintenance": {"enabled": True, "minimumReleaseAge": None},
+            "packageRules": [buffer_rule, lfm_override_rule],
+        }
+
+        missing_pypi: dict[str, object] = {"workspace": {"exclude-newer": "3d"}}
+        with pytest.raises(ValueError, match="pypi-exclude-newer"):
+            validate_supply_chain_cooldowns(missing_pypi, valid_renovate)
+
+        short_cutoff: dict[str, object] = {
+            "workspace": {"exclude-newer": "1d", "pypi-exclude-newer": "3d"}
+        }
+        with pytest.raises(ValueError, match=r"exclude-newer cutoff must be '3d'"):
+            validate_supply_chain_cooldowns(short_cutoff, valid_renovate)
+
+        non_null_lfm: dict[str, object] = {
+            **valid_renovate,
+            "lockFileMaintenance": {"enabled": True, "minimumReleaseAge": "3 days"},
+        }
+        with pytest.raises(ValueError, match=r"lockFileMaintenance\.minimumReleaseAge"):
+            validate_supply_chain_cooldowns(valid_pixi, non_null_lfm)
+
+        missing_mise_buffer: dict[str, object] = {
+            **valid_renovate,
+            "packageRules": [
+                {
+                    "matchManagers": ["pixi", "pep621", "pep723"],
+                    "minimumReleaseAge": "4 days",
+                },
+                lfm_override_rule,
+            ],
+        }
+        with pytest.raises(ValueError, match="minimumReleaseAge='4 days'"):
+            validate_supply_chain_cooldowns(valid_pixi, missing_mise_buffer)
+
+        missing_lfm_override: dict[str, object] = {
+            **valid_renovate,
+            "packageRules": [buffer_rule],
+        }
+        with pytest.raises(ValueError, match="lockFileMaintenance"):
+            validate_supply_chain_cooldowns(valid_pixi, missing_lfm_override)
+
+        misordered_lfm_override: dict[str, object] = {
+            **valid_renovate,
+            "packageRules": [lfm_override_rule, buffer_rule],
+        }
+        with pytest.raises(ValueError, match="lockFileMaintenance"):
+            validate_supply_chain_cooldowns(valid_pixi, misordered_lfm_override)
 
 
 def _assert_checkout_disables_credentials(workflow: dict[str, object]) -> None:
@@ -1150,3 +1491,6 @@ class TestSecurityWorkflows:
         )
         assert "vulnerability" in text.lower()
         assert "disclosure" in text.lower()
+        assert "exclude-newer" in text
+        assert "pypi-exclude-newer" in text
+        assert "2026-12-31" not in text
