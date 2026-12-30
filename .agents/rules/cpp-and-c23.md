@@ -10,6 +10,8 @@ globs: "src/include/**/*.hpp, src/include/**/*.h, src/cpp/**/*, src/c/**/*, test
 
 - Drive CMake strictly via `CMakePresets.json` (builds under `build/<preset>`; toolchain and schema versions pinned in `pixi.toml` and `CMakePresets.json`):
   `pixi run cmake --workflow --preset <name>`. Avoid overriding with `ALLOW_NON_PIXI_TOOLCHAIN`.
+- **Toolchain sourcing (`docs/adr/0001-polyglot-toolchain-sourcing-policy.md`):** `cmake`, `ninja`, `ccache`, `gtest`, `benchmark`, and all LLVM/Clang/`libcxx`
+  packages stay on `conda-forge` (CI runs in the lean `ci-cpp` Pixi env with `no-build = true`); `gersemi` resolves from `[pypi-dependencies]`.
 - Presets: `dev-debug`, `ci-debug`, `dev-release`, `systems-no-rtti`, `asan`, `ubsan`, `tsan`, `coverage`, `benchmark`, `interop-debug`, `interop-release`,
   `sysroot-release`, `cross-aarch64`, `cross-riscv64`.
 - `systems-no-rtti` (`pixi run cpp-systems-no-rtti`) verifies `common`, `systems` (`src/{cpp,c}/systems/`), and `examples/{cpp,c}/systems/` under
@@ -23,7 +25,8 @@ globs: "src/include/**/*.hpp, src/include/**/*.h, src/cpp/**/*, src/c/**/*, test
 
 ## Clang Style & Static Analysis
 
-- Formatting: Google style via `.clang-format` (`pixi run format-cpp`).
+- Formatting: Google style via `.clang-format` (`pixi run format-cpp`; pre-commit uses the local `pixi run clang-format -i` hook for zero version skew vs.
+  `pixi.lock`).
 - Static analysis: `.clang-tidy` runs with `WarningsAsErrors: "*"`. Suppress intentionally unused parameters with `static_cast<void>(x)`.
 - **Google Integer Types rule (C++)**: allow `int`, unqualified `<cstdint>` fixed-width types (`uint32_t`, `int64_t`, etc.), and `size_t`/`ptrdiff_t`
   (`<cstddef>`); never use built-in `short`, `long`, or `unsigned`.

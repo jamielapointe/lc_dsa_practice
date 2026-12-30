@@ -17,7 +17,11 @@ globs: "src/python/**/*.py, test/python/**/*.py, scripts/**/*.py, notebooks/**/*
   - Google-style docstrings (`D`, `DOC`), no `print` statements, no bare `except`.
 - **Dual strict typecheck**: both `basedpyright` (`typeCheckingMode = "strict"`, `reportImplicitOverride = true`) and `ty check` must pass via
   `pixi run typecheck`.
-- **Dependency & vulnerability audit**: `pixi run audit` (`deptry . && pip-audit --skip-editable`) must stay clean.
+- **Dependency sourcing & parity (`docs/adr/0001-polyglot-toolchain-sourcing-policy.md`):** `python`, `numpy`, and `scipy` stay on `conda-forge` for shared
+  OpenBLAS/Fortran ABI; pure-Python packages, self-contained Rust/PyO3 wheels, and wheel-backed CLIs (`tombi`, `zizmor`, `gersemi`, `ruff`, `rumdl`, `prek`,
+  `ty`, `basedpyright`) resolve from PyPI (`[pypi-dependencies]` / `pyproject.toml`). Lean CI envs (`ci-cpp`, `ci-rust`, `ci-spark`) enforce `no-build = true`
+  (zero sdists) while `default` remains full locally; `test/python/scripts/test_pep723_parity.py` enforces `pyproject.toml` <-> `pixi.toml` <-> PEP 723 parity.
+- **Dependency & vulnerability audit**: `pixi run audit` (`deptry . && pip-audit --skip-editable` plus Cargo audit via `mise exec`) must stay clean.
 
 ## Track: Python LeetCode (`leet_code`)
 

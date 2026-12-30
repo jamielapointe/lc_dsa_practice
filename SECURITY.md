@@ -36,9 +36,23 @@ Published security advisories, if any, are tracked on the repository
 
 ## Security Controls
 
-This repository enforces automated security and supply-chain checks across CI and pre-commit hooks:
+This repository enforces automated security, cryptographic provenance, and supply-chain checks across CI and pre-commit hooks (see
+[`docs/adr/0001-polyglot-toolchain-sourcing-policy.md`](docs/adr/0001-polyglot-toolchain-sourcing-policy.md) for full toolchain provenance architecture):
 
 - **Static Analysis & Code Scanning:** GitHub CodeQL (`actions`, `c-cpp`, `python`, `rust` with `security-extended` queries), `clang-tidy`,
   `cargo clippy`, `miri`, `gnatprove` (SPARK Gold level 4), `actionlint`, and `zizmor`.
 - **Supply-Chain & Secret Scanning:** OpenSSF Scorecard SARIF uploads, Dependabot security updates, GitHub Secret Scanning with push protection,
-  `gitleaks`, `pip-audit`, `cargo-deny`, `cargo-audit`, and SHA-pinned GitHub Actions.
+  `gitleaks`, `pip-audit`, `cargo-deny`, `cargo-audit`, and 40-character SHA-pinned GitHub Actions (`persist-credentials: false`, least-privilege
+  `permissions`).
+- **Cryptographic Provenance & Hermetic Toolchains:**
+  - `pixi.lock` locks SHA-256 checksums for all `conda-forge` and PyPI artifacts; lean CI environments (`ci-cpp`, `ci-rust`, `ci-spark`) enforce
+    `no-build = true` (zero PyPI sdist execution across 16/20 CI jobs plus `CodeQL (c-cpp)`).
+  - Pixi-hosted `mise` (`mise.toml` + 3-platform `mise.lock`, isolated under `build/mise/`) verifies SHA-256 digests (`locked_require_checksum = true`) and
+    lock-time GitHub Artifact Attestations (`github_attestations = true`) for `cargo-audit`, `cargo-deny`, and `cargo-llvm-cov`, validated in CI and
+    pre-commit via `pixi run tools-lock-check`.
+  - `scripts/lib/rust_dist.py` enforces HTTPS-only downloads, fail-closed SHA-256 verification, and zip-slip/symlink-safe tar extraction for Crubit and
+    Miri `static.rust-lang.org` toolchains.
+  - `scripts/ci/setup_alire.py` (`pixi run alire-setup`) pins an immutable 40-character `alire-index` commit SHA and audits `alire/alire.lock` fail-closed
+    to reject mutable `/refs/heads/` branch origins or unhashed archives while preserving the MIT zero-copyleft boundary.
+- **Release-Age Cooldowns:** A 3-day supply-chain cooldown is enforced live in Renovate (`minimumReleaseAge: "3 days"`) and `mise.toml`
+  (`minimum_release_age = "3d"`), with Pixi-native `exclude-newer` and `pypi-exclude-newer` (`"3d"`) scheduled after `2026-12-31 15:00Z` in Issue #135.
