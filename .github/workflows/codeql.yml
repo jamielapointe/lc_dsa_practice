@@ -52,6 +52,7 @@ jobs:
         uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
         with:
           pixi-version: v0.87.0
+          environments: ci-cpp
           cache: true
           locked: true
 
@@ -67,8 +68,8 @@ jobs:
         env:
           CCACHE_DISABLE: "1"
         run: |
-          pixi run cmake --preset ci-debug
-          pixi run cmake --build --preset ci-debug
+          pixi run -e ci-cpp cmake --preset ci-debug
+          pixi run -e ci-cpp cmake --build --preset ci-debug
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

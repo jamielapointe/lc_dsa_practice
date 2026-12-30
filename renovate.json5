@@ -64,6 +64,57 @@
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "alire-project/alire",
       "extractVersionTemplate": "^v?(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Track pinned alire-index stable-1.4.0 commit SHA in scripts/ci/setup_alire.py",
+      "managerFilePatterns": [
+        "/^scripts/ci/setup_alire\\.py$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=git-refs depName=(?<packageName>\\S+) currentValue=(?<currentValue>\\S+)\\nALIRE_INDEX_COMMIT:\\s*Final\\[str\\]\\s*=\\s*\"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
+      "description": "Track GNATprove binary releases from alire-project/GNAT-FSF-builds in alire.toml",
+      "managerFilePatterns": [
+        "/^alire\\.toml$/"
+      ],
+      "matchStrings": [
+        "gnatprove\\s*=\\s*\"(?:>=|=|\\^)(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "alire-project/GNAT-FSF-builds",
+      "extractVersionTemplate": "^gnatprove-(?<version>\\d+\\.\\d+\\.\\d+)-\\d+$"
+    },
+    {
+      "customType": "regex",
+      "description": "Track gnatformat_bin binary releases from alire-project/GNAT-FSF-builds in alire.toml",
+      "managerFilePatterns": [
+        "/^alire\\.toml$/"
+      ],
+      "matchStrings": [
+        "gnatformat_bin\\s*=\\s*\"(?:>=|=|\\^)(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "alire-project/GNAT-FSF-builds",
+      "extractVersionTemplate": "^gnatformat-(?<version>\\d+\\.\\d+(?:\\.\\d+)?)-\\d+$",
+      "versioningTemplate": "semver-coerced"
+    },
+    {
+      "customType": "regex",
+      "description": "Track AdaCore/aunit releases in alire.toml",
+      "managerFilePatterns": [
+        "/^alire\\.toml$/"
+      ],
+      "matchStrings": [
+        "aunit\\s*=\\s*\"(?:>=|=|\\^)(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "AdaCore/aunit",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
     }
   ],
 
@@ -147,6 +198,13 @@
       "overrideDatasource": "github-releases",
       "overridePackageName": "rustsec/rustsec",
       "extractVersion": "^cargo-audit/v(?<version>.*)$"
+    },
+    {
+      "description": "Block AdaCore/aunit 27.x until AdaCore/aunit#57 SEGV and mutable refs/heads/release/27.0 index origin are fixed",
+      "matchPackageNames": [
+        "AdaCore/aunit"
+      ],
+      "allowedVersions": "<27.0.0"
     },
     {
       "description": "Group mise minor and patch CLI tool updates into a single weekly pull request",

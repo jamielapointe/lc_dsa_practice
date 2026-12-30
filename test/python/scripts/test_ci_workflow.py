@@ -20,6 +20,7 @@ cache-isolation, and verification-gate invariants:
 
 import itertools
 import re
+import tomllib
 from pathlib import Path
 from typing import cast
 
@@ -554,22 +555,22 @@ def _validate_alire_cache(jobs: dict[str, dict[str, object]]) -> None:
         ValueError: If `spark-katas` Alire cache step is missing or misconfigured.
     """
     alire_caches = _cache_steps_for_job(jobs["spark-katas"], "spark-katas")
-    expected_alire_paths = ("~/.cache/alire",)
+    expected_alire_paths = ("~/.local/share/alire", "~/.config/alire")
     alire_cfgs = [
         cfg
         for cfg in alire_caches
         if _multiline_items(cfg.get("path")) == expected_alire_paths
     ]
     if len(alire_cfgs) != 1:
-        msg = "spark-katas must define a dedicated Alire cache step"
+        msg = "spark-katas must define a dedicated Alire cache step for ~/.local/share/alire and ~/.config/alire"
         raise ValueError(msg)
 
     alire_key = str(alire_cfgs[0].get("key", ""))
     alire_restore = _multiline_items(alire_cfgs[0].get("restore-keys"))
-    expected_alire_prefix = "alire-${{ runner.os }}-${{ runner.arch }}-"
+    expected_alire_prefix = "alire-${{ runner.os }}-${{ runner.arch }}-alr2.1.1-"
     if (
         not alire_key.startswith(expected_alire_prefix)
-        or "hashFiles('alire.toml'" not in alire_key
+        or "hashFiles('scripts/ci/setup_alire.py', 'alire.toml'" not in alire_key
         or alire_restore != (expected_alire_prefix,)
     ):
         msg = f"Invalid Alire cache configuration: key={alire_key!r}, restore={alire_restore!r}"
@@ -684,6 +685,17 @@ class TestContinuousIntegrationWorkflow:
             == "pixi run audit"
         )
 
+        expected_pixi_envs: dict[str, str] = {
+            "lint-and-hygiene": "default",
+            "python-tests": "default",
+            "cpp-tests": "ci-cpp",
+            "cpp-coverage": "ci-cpp",
+            "sanitizers": "ci-cpp",
+            "rust-tests": "ci-rust",
+            "rust-coverage": "ci-rust",
+            "crubit-interop": "ci-cpp",
+            "spark-katas": "ci-spark",
+        }
         for job_id, job in jobs.items():
             for step in _get_steps(job, job_id):
                 uses = step.get("uses")
@@ -695,6 +707,10 @@ class TestContinuousIntegrationWorkflow:
                     assert with_cfg.get("locked") is True, (
                         f"jobs.{job_id} setup-pixi must set locked: true"
                     )
+                    assert with_cfg.get("environments") == expected_pixi_envs[job_id], (
+                        f"jobs.{job_id} setup-pixi must select environments="
+                        f"{expected_pixi_envs[job_id]!r}, got {with_cfg.get('environments')!r}"
+                    )
 
         cpp_steps = {
             str(step.get("name")): str(step.get("run", "")).strip()
@@ -703,11 +719,11 @@ class TestContinuousIntegrationWorkflow:
         }
         assert (
             cpp_steps.get("Configure, build, and test (release)")
-            == "pixi run cpp-release"
+            == "pixi run -e ci-cpp cpp-release"
         )
         assert (
             cpp_steps.get("Verify systems C++23 -fno-exceptions -fno-rtti gate")
-            == "pixi run cpp-systems-no-rtti"
+            == "pixi run -e ci-cpp cpp-systems-no-rtti"
         )
 
         rust_steps = {
@@ -715,34 +731,139 @@ class TestContinuousIntegrationWorkflow:
             for step in _get_steps(jobs["rust-tests"], "rust-tests")
             if "run" in step
         }
-        assert rust_steps.get("Run Rust test suite") == "pixi run test-rust"
+        assert rust_steps.get("Run Rust test suite") == "pixi run -e ci-rust test-rust"
         assert (
             rust_steps.get("Run Miri unsafe verification on systems crate")
-            == "pixi run miri-systems"
+            == "pixi run -e ci-rust miri-systems"
         )
+
+        spark_step_objs = _get_steps(jobs["spark-katas"], "spark-katas")
+        setup_alire_steps = [
+            step
+            for step in spark_step_objs
+            if isinstance(step.get("uses"), str)
+            and str(step.get("uses")).startswith("alire-project/setup-alire@")
+        ]
+        assert len(setup_alire_steps) == 1
+        setup_alire_with = _as_str_dict(
+            setup_alire_steps[0].get("with"),
+            "spark-katas setup-alire with",
+        )
+        assert setup_alire_with.get("cache") is False
+        assert setup_alire_with.get("toolchain") == "--disable-assistant"
 
         spark_steps = {
             str(step.get("name")): str(step.get("run", "")).strip()
-            for step in _get_steps(jobs["spark-katas"], "spark-katas")
+            for step in spark_step_objs
             if "run" in step
         }
+        assert (
+            spark_steps.get(
+                "Pin Alire index, select platform GNAT toolchain & audit crate origins"
+            )
+            == "pixi run -e ci-spark alire-setup"
+        )
         gold_step = spark_steps.get(
             "Run Gold SPARK formal proofs, gnatformat check & AUnit ASan/UBSan suite",
             "",
         )
-        assert "pixi run prove-katas" in gold_step
-        assert "pixi run ada-format-check" in gold_step
-        assert "pixi run test-aunit" in gold_step
+        assert "pixi run -e ci-spark prove-katas" in gold_step
+        assert "pixi run -e ci-spark ada-format-check" in gold_step
+        assert "pixi run -e ci-spark test-aunit" in gold_step
         mmio_step = spark_steps.get(
             "Verify bare-metal ARM64 PL011 MMIO cross-build & spark-practice TDD suite",
             "",
         )
-        assert "pixi run test-baremetal-mmio" in mmio_step
-        assert "pixi run pytest test/python/test_spark_practice.py -v" in mmio_step
+        assert "pixi run -e ci-spark test-baremetal-mmio" in mmio_step
+        assert (
+            "pixi run -e ci-spark pytest test/python/test_spark_practice.py -v"
+            in mmio_step
+        )
 
         assert "cpp-benchmark" not in raw_yaml
         assert "BUILD_BENCHMARKS" not in raw_yaml
         assert "build/miri-target" not in raw_yaml
+
+    def test_lean_pixi_environments_lockfile_isolation(self) -> None:
+        """Verify ci-cpp, ci-rust, and ci-spark enforce no-build=true and 0 sdists."""
+        _assert_lean_pixi_manifest_config(REPO_ROOT / "pixi.toml")
+        _assert_lean_pixi_lockfile_isolation(REPO_ROOT / "pixi.lock")
+
+
+def _assert_lean_pixi_manifest_config(pixi_path: Path) -> None:
+    """Verify lean CI feature config, no-build=true isolation, and scoped CC/CXX."""
+    pixi_data = cast(
+        "dict[str, object]",
+        tomllib.loads(pixi_path.read_text(encoding="utf-8")),
+    )
+    features = _as_str_dict(pixi_data.get("feature"), "pixi.feature")
+    no_sdist = _as_str_dict(features.get("no-sdist"), "pixi.feature.no-sdist")
+    no_sdist_opts = _as_str_dict(
+        no_sdist.get("pypi-options"), "pixi.feature.no-sdist.pypi-options"
+    )
+    assert no_sdist_opts.get("no-build") is True
+
+    envs = _as_str_dict(pixi_data.get("environments"), "pixi.environments")
+    default_env = _as_str_dict(envs.get("default"), "pixi.environments.default")
+    assert "no-sdist" not in cast("list[object]", default_env.get("features", []))
+
+    for lean_name in ("ci-cpp", "ci-rust", "ci-spark"):
+        lean_cfg = _as_str_dict(envs.get(lean_name), f"pixi.environments.{lean_name}")
+        assert lean_cfg.get("no-default-feature") is True
+        assert "no-sdist" in cast("list[object]", lean_cfg.get("features", []))
+
+    for feat_name in ("rust", "py-base"):
+        feat_tbl = _as_str_dict(features.get(feat_name), f"pixi.feature.{feat_name}")
+        act_tbl = _as_str_dict(
+            feat_tbl.get("activation"), f"pixi.feature.{feat_name}.activation"
+        )
+        env_map = _as_str_dict(
+            act_tbl.get("env"), f"pixi.feature.{feat_name}.activation.env"
+        )
+        assert "CC" not in env_map
+        assert "CXX" not in env_map
+
+
+def _assert_lean_pixi_lockfile_isolation(lock_path: Path) -> None:
+    """Verify ci-cpp, ci-rust, and ci-spark have 0 sdists and 0 leaked deps in pixi.lock."""
+    lock = cast(
+        "dict[str, object]",
+        yaml.safe_load(lock_path.read_text(encoding="utf-8")),
+    )
+    raw_pkgs = cast("list[dict[str, object]]", lock["packages"])
+    by_url: dict[str, dict[str, object]] = {
+        str(pkg.get("conda") or pkg.get("pypi")): pkg for pkg in raw_pkgs
+    }
+    lock_envs = _as_str_dict(lock["environments"], "pixi.lock.environments")
+    forbidden_sci = {"nutpie", "numpy", "scipy", "pymc", "marimo", "basedpyright"}
+    forbidden_cpp = {"clang", "cmake", "ninja", "llvm-tools"}
+
+    for env_name in ("ci-cpp", "ci-rust", "ci-spark"):
+        env_tbl = _as_str_dict(lock_envs[env_name], f"pixi.lock.{env_name}")
+        plat_map = _as_str_dict(env_tbl["packages"], f"pixi.lock.{env_name}.packages")
+        for plat in ("linux-64", "linux-aarch64", "osx-arm64"):
+            entries = cast("list[dict[str, str]]", plat_map[plat])
+            pypi_urls = [e["pypi"] for e in entries if "pypi" in e]
+            conda_urls = [e["conda"] for e in entries if "conda" in e]
+            sdists = [
+                str(by_url[u].get("name", u))
+                for u in pypi_urls
+                if u.endswith((".tar.gz", ".zip"))
+            ]
+            assert sdists == [], f"{env_name}/{plat} contains PyPI sdists: {sdists}"
+
+            names = {str(by_url[u].get("name", "")) for u in pypi_urls} | {
+                u.rsplit("/", 1)[-1].rsplit("-", 2)[0] for u in conda_urls
+            }
+            assert not (names & forbidden_sci), (
+                f"{env_name}/{plat} leaked scientific/dev deps: "
+                f"{sorted(names & forbidden_sci)}"
+            )
+            if env_name == "ci-rust":
+                assert not (names & forbidden_cpp), (
+                    f"ci-rust/{plat} leaked C++ toolchain deps: "
+                    f"{sorted(names & forbidden_cpp)}"
+                )
 
 
 @pytest.mark.unit
@@ -1003,6 +1124,7 @@ class TestSecurityWorkflows:
         assert len(pixi_steps) == 1
         pixi_with = _as_str_dict(pixi_steps[0].get("with"), "codeql setup-pixi with")
         assert pixi_with.get("locked") is True
+        assert pixi_with.get("environments") == "ci-cpp"
 
         build_steps = [
             step
@@ -1014,7 +1136,7 @@ class TestSecurityWorkflows:
         build_env = _as_str_dict(build_step.get("env"), "codeql c-cpp build env")
         assert build_env.get("CCACHE_DISABLE") == "1"
         build_cmd = str(build_step["run"])
-        assert "pixi run cmake --preset ci-debug" in build_cmd
+        assert "pixi run -e ci-cpp cmake --preset ci-debug" in build_cmd
         assert "ctest" not in build_cmd
         assert "BUILD_BENCHMARKS" not in raw_yaml
 

@@ -15,62 +15,30 @@ builds ``cargo-cpp_api_from_rust``, ``cc_bindings_from_rs``, and
 ``crubit_env.json`` under the target ``--crubit-dir``.
 """
 
-import hashlib
 import json
-import logging
 import os
-import platform
 import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final, cast
+from typing import TYPE_CHECKING, Annotated, Final
 
 import cyclopts
-import structlog
 from cyclopts import Parameter, validators
-lazy import httpx
+
+from scripts.lib import rust_dist
+from scripts.lib.rust_dist import read_stamp, write_stamp
 
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-
-def _build_logger() -> structlog.stdlib.BoundLogger:
-    """Builds an isolated stdlib-backed structlog logger for Crubit bootstrap.
-
-    Returns:
-        Bound stdlib-backed structlog logger for this module.
-    """
-    bound = structlog.wrap_logger(
-        logging.getLogger(__name__),
-        processors=[
-            structlog.stdlib.filter_by_level,
-            structlog.stdlib.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.dev.ConsoleRenderer(colors=False),
-        ],
-        wrapper_class=structlog.stdlib.BoundLogger,
-    )
-    return cast("structlog.stdlib.BoundLogger", bound)
+    import structlog
 
 
-def _configure_logging(*, verbose: bool = False) -> None:
-    """Configures structured stderr logging for Crubit bootstrap operations."""
-    level = logging.DEBUG if verbose else logging.INFO
-    logging.basicConfig(
-        level=level,
-        format="%(message)s",
-        stream=sys.stderr,
-    )
-    logging.getLogger(__name__).setLevel(level)
-
-
-logger: Final[structlog.stdlib.BoundLogger] = _build_logger()
+logger: Final[structlog.stdlib.BoundLogger] = rust_dist.build_stderr_logger(__name__)
 DEFAULT_CRUBIT_DIR: Final[Path] = Path("build/crubit")
 
 CRUBIT_COMMIT = "b7805b5d09574033ec3144d59715a539a4f652b0"
@@ -213,7 +181,7 @@ class CrubitLayout:
         return self.root / "crubit_env.json"
 
 
-class BootstrapError(RuntimeError):
+class BootstrapError(rust_dist.RustDistError):
     """Raised when Crubit bootstrapping or verification fails."""
 
 
@@ -230,19 +198,14 @@ def detect_host_triple(system: str | None = None, machine: str | None = None) ->
     Raises:
         BootstrapError: If the OS/architecture pair is unsupported.
     """
-    os_name = (system or platform.system()).strip()
-    arch = (machine or platform.machine()).strip().lower()
-
-    if os_name == "Linux":
-        if arch in {"x86_64", "amd64"}:
-            return "x86_64-unknown-linux-gnu"
-        if arch in {"aarch64", "arm64"}:
-            return "aarch64-unknown-linux-gnu"
-    elif os_name == "Darwin" and arch in {"arm64", "aarch64"}:
-        return "aarch64-apple-darwin"
-
-    message = f"Unsupported host platform for Crubit bootstrap: system={os_name!r}, machine={arch!r}"
-    raise BootstrapError(message)
+    try:
+        return rust_dist.detect_host_triple(
+            system=system,
+            machine=machine,
+            context="Crubit bootstrap",
+        )
+    except rust_dist.RustDistError as exc:
+        raise BootstrapError(str(exc)) from exc
 
 
 def sha256_file(path: Path) -> str:
@@ -254,11 +217,7 @@ def sha256_file(path: Path) -> str:
     Returns:
         64-character lowercase SHA-256 hex digest.
     """
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return rust_dist.sha256_file(path)
 
 
 def verify_sha256(path: Path, expected_sha256: str) -> None:
@@ -271,46 +230,10 @@ def verify_sha256(path: Path, expected_sha256: str) -> None:
     Raises:
         BootstrapError: If the file does not exist or its digest does not match.
     """
-    if not path.is_file():
-        message = f"Expected downloaded archive does not exist: {path}"
-        raise BootstrapError(message)
-    actual = sha256_file(path)
-    if actual != expected_sha256.lower():
-        message = f"SHA-256 mismatch for {path.name}: expected {expected_sha256}, got {actual}"
-        raise BootstrapError(message)
-
-
-def read_stamp(stamp_path: Path) -> dict[str, object] | None:
-    """Reads a JSON stamp file if present and valid.
-
-    Args:
-        stamp_path: Path to the stamp file.
-
-    Returns:
-        Parsed JSON object if valid, or ``None`` if missing or malformed.
-    """
-    if not stamp_path.is_file():
-        return None
     try:
-        data = json.loads(stamp_path.read_text(encoding="utf-8"))
-    except OSError, json.JSONDecodeError:
-        return None
-    return cast("dict[str, object]", data) if isinstance(data, dict) else None
-
-
-def write_stamp(stamp_path: Path, payload: dict[str, object]) -> None:
-    """Atomically writes a JSON stamp file.
-
-    Args:
-        stamp_path: Target stamp path.
-        payload: JSON-serializable metadata dictionary.
-    """
-    stamp_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = stamp_path.with_suffix(".tmp")
-    tmp_path.write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    tmp_path.replace(stamp_path)
+        rust_dist.verify_sha256(path, expected_sha256)
+    except rust_dist.RustDistError as exc:
+        raise BootstrapError(str(exc)) from exc
 
 
 def _run(
@@ -367,48 +290,15 @@ def download_verified_file(url: str, dest: Path, expected_sha256: str) -> Path:
     Raises:
         BootstrapError: If the URL is not HTTPS, download fails, or SHA-256 fails.
     """
-    if not url.startswith("https://"):
-        message = f"Refusing non-HTTPS download URL: {url}"
-        raise BootstrapError(message)
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.is_file():
-        try:
-            verify_sha256(dest, expected_sha256)
-            logger.info("Using cached verified archive", archive=dest.name)
-            return dest
-        except BootstrapError:
-            logger.warning(
-                "Cached archive failed SHA-256 check; re-downloading",
-                archive=dest.name,
-            )
-            dest.unlink(missing_ok=True)
-
-    logger.info("Downloading archive", url=url)
-    part_path = dest.with_suffix(dest.suffix + ".part")
-    part_path.unlink(missing_ok=True)
     try:
-        _stream_download_to_part(url, part_path)
-        verify_sha256(part_path, expected_sha256)
-        part_path.replace(dest)
-    except httpx.HTTPError as exc:
-        part_path.unlink(missing_ok=True)
-        message = f"Failed to download {url}: {exc}"
-        raise BootstrapError(message) from exc
-    except Exception:
-        part_path.unlink(missing_ok=True)
-        raise
-
-    return dest
-
-
-def _stream_download_to_part(url: str, part_path: Path) -> None:
-    """Streams an archive from ``url`` into ``part_path`` over HTTPS."""
-    with httpx.stream("GET", url, follow_redirects=True, timeout=120.0) as response:
-        response.raise_for_status()
-        with part_path.open("wb") as handle:
-            for chunk in response.iter_bytes(chunk_size=1024 * 1024):
-                handle.write(chunk)
+        return rust_dist.download_verified_file(
+            url,
+            dest,
+            expected_sha256,
+            log=logger,
+        )
+    except rust_dist.RustDistError as exc:
+        raise BootstrapError(str(exc)) from exc
 
 
 def ensure_crubit_source(layout: CrubitLayout) -> None:
@@ -464,33 +354,15 @@ def _install_rust_tarball(
     Raises:
         BootstrapError: If extraction or ``install.sh`` execution fails.
     """
-    with tempfile.TemporaryDirectory(prefix="crubit-rust-extract-") as tmp_name:
-        tmp_dir = Path(tmp_name)
-        try:
-            with tarfile.open(archive_path, mode="r:xz") as tar:
-                tar.extractall(tmp_dir, filter="tar")
-        except (OSError, tarfile.TarError) as exc:
-            message = f"Failed to extract {archive_path}: {exc}"
-            raise BootstrapError(message) from exc
-
-        installers = sorted(tmp_dir.glob("*/install.sh"))
-        if not installers:
-            message = f"No install.sh found inside {archive_path}"
-            raise BootstrapError(message)
-
-        installer = installers[0]
-        cmd = ["sh", str(installer), f"--prefix={sysroot_dir}", "--disable-ldconfig"]
-        if exclude_docs:
-            components_file = installer.parent / "components"
-            if components_file.is_file():
-                components = [
-                    line.strip()
-                    for line in components_file.read_text(encoding="utf-8").splitlines()
-                    if line.strip() and not line.strip().startswith("rust-docs")
-                ]
-                if components:
-                    cmd.append(f"--components={','.join(components)}")
-        _run(cmd, cwd=installer.parent)
+    try:
+        rust_dist.install_rust_tarball(
+            archive_path,
+            sysroot_dir,
+            exclude_docs=exclude_docs,
+            tmp_prefix="crubit-rust-extract-",
+        )
+    except rust_dist.RustDistError as exc:
+        raise BootstrapError(str(exc)) from exc
 
 
 def _has_rustc_dev(sysroot_dir: Path, triple: str) -> bool:
@@ -1266,7 +1138,7 @@ def _run_cli(options: BootstrapOptions | None = None) -> int:
         ``0`` on success, ``1`` on check failure or bootstrap error.
     """
     resolved = options if options is not None else BootstrapOptions()
-    _configure_logging(verbose=resolved.verbose)
+    rust_dist.configure_stderr_logging(__name__, verbose=resolved.verbose)
 
     start = time.monotonic()
     layout = CrubitLayout(root=resolved.crubit_dir.resolve())
