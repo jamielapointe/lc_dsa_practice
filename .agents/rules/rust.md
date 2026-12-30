@@ -1,18 +1,23 @@
 ---
 trigger: glob
 description: Rust (Edition 2024) Cargo workspace configuration, strict Clippy/rustfmt gates, LeetCode and Systems Rust conventions, and crash_course exclusion rules.
-globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/**/Cargo.toml, examples/interop/**/*.rs, examples/interop/**/Cargo.toml, Cargo.toml, .cargo/config.toml, rustfmt.toml, clippy.toml"
+globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/**/Cargo.toml, examples/interop/**/*.rs, examples/interop/**/Cargo.toml, Cargo.toml, .cargo/config.toml, rustfmt.toml, clippy.toml, mise.toml, mise.lock"
 ---
 
 # Rust (Edition 2024) Rules
 
 ## Workspace & Toolchain Invariants
 
-- Target **Rust Edition 2024** (`edition = "2024"`, `resolver = "3"`, MSRV pinned in `Cargo.toml` and `pixi.toml`). Always invoke Cargo through `pixi run`
-  (`test-rust`, `miri-systems`, `clippy`, `format-rust`, `cov-rust`, `audit`).
-- Cargo build artifacts isolate to `build/cargo/` via `.cargo/config.toml` (`target-dir = "build/cargo"`) and Pixi's `CARGO_TARGET_DIR`. Hermetic Miri
-  (`scripts/ci/run_miri.py`) caches its SHA-256-verified nightly toolchain and `MIRI_SYSROOT` in `build/miri/` and isolates ephemeral Miri build outputs to
-  `build/miri-target/`. Never commit `target/`.
+- Target **Rust Edition 2024** (`edition = "2024"`, `resolver = "3"`, MSRV pinned in `Cargo.toml` and `pixi.toml`). Stable `rust` and `rust-src` remain on
+  `conda-forge` in `pixi.toml` (lean `ci-rust` env in CI); always invoke Cargo through `pixi run` (`test-rust`, `miri-systems`, `clippy`, `format-rust`,
+  `cov-rust`, `audit`).
+- Non-PyPI Rust CLIs (`cargo-audit`, `cargo-deny`, `cargo-llvm-cov`) are provisioned via Pixi-hosted `mise` (`mise.toml` `aqua:` backend + 3-platform
+  `mise.lock`, isolated in `build/mise/` via `MISE_*` env vars, verified by `pixi run tools-lock-check`; never hand-edit `mise.lock` or enable global
+  `mise activate`). See `docs/adr/0001-polyglot-toolchain-sourcing-policy.md` for the stable-Rust decoupling contingency trigger.
+- Cargo build artifacts isolate to `build/cargo/` via `.cargo/config.toml` (`target-dir = "build/cargo"`) and Pixi's `CARGO_TARGET_DIR`. Shared
+  `static.rust-lang.org` SHA-256 download, safe tar extraction, and manifest parsing live in `scripts/lib/rust_dist.py` (used by
+  `scripts/crubit/bootstrap_crubit.py` and `scripts/ci/run_miri.py`); hermetic Miri caches its nightly toolchain and `MIRI_SYSROOT` in `build/miri/` and
+  isolates ephemeral outputs to `build/miri-target/`. Never commit `target/`.
 - Supply-chain gate: `pixi run audit` runs `scripts/ci/audit_cargo.py` across both root `Cargo.lock` and standalone Crubit interop crates alongside Python
   `deptry` and `pip-audit`.
 - Formatting (`rustfmt.toml`): `max_width = 100`, `edition = "2024"`, `style_edition = "2024"`, `hex_literal_case = "Lower"`. Run `pixi run format-rust` and
@@ -22,7 +27,8 @@ globs: "src/rust/**/*.rs, src/rust/**/Cargo.toml, test/rust/**/*.rs, test/rust/*
     `undocumented_unsafe_blocks`, `non_ascii_idents`, `unsafe_code`, `unsafe_op_in_unsafe_fn`.
   - Disallowed methods in `clippy.toml`: `std::panic::catch_unwind` (release builds use `panic = "abort"`), `Option::unwrap`, and `Result::unwrap`.
   - Complexity thresholds (`clippy.toml`): cognitive complexity <= 25, too-many-lines <= 100, too-many-arguments <= 7.
-- Coverage gate: `pixi run cov-rust` (`cargo-llvm-cov --workspace --all-targets --fail-under-lines 85`).
+- Coverage gate: `pixi run cov-rust` (`mise exec -- cargo llvm-cov --workspace --all-targets --fail-under-lines 85`, using `rustc`'s bundled
+  `llvm-tools-preview`; never export global `LLVM_COV`/`LLVM_PROFDATA` in Pixi activation).
 
 ## Track: Rust LeetCode (`leet_code`)
 

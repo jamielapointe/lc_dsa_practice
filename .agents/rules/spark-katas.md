@@ -24,6 +24,11 @@ touching Ada/SPARK files:
     `.agents/scratch/spark_practice/<slug>/` so red-phase anti-spoiler stubs never break root CI gates.
   - Register `spark-practice` exclusively via `.agents/plugins/spark-practice/plugin.json` (never recreate duplicate
     `skills.json` manifests or a workspace-local `spark-safety.md` rule).
+- **Hardened Alire / Pixi Supply-Chain Boundary (`docs/adr/0001-polyglot-toolchain-sourcing-policy.md`)**:
+  - Run `pixi run alire-setup` (`scripts/ci/setup_alire.py`) for local/CI parity: pins the `community` index to an immutable 40-char `alire-index` commit SHA,
+    selects exact OS-aware `gnat_native` / `gprbuild` toolchains, and fails closed if `alire/alire.lock` contains mutable `/refs/heads/` origins or unhashed
+    archives.
+  - CI `spark-katas` runs in the lean `ci-spark` Pixi env (`no-build = true`) and caches `~/.local/share/alire` and `~/.config/alire`.
 - **Out-of-Tree Bare-Metal ARM64 PL011 MMIO Kata (`examples/ada/baremetal_uart_mmio/`)**:
   - **MIT Zero-Copyleft Invariant**: **NEVER** check FSF `GPL-3.0-or-later` GNAT runtime sources (`rts/src/*`,
     `system.ads`, `s-*.ad*`, `a-*.ad*`) into git. The bare-metal ARM64 build script synthesizes its minimal
@@ -36,6 +41,7 @@ touching Ada/SPARK files:
 Always invoke formal proofs, formatting, AUnit tests, bare-metal builds, and practice scaffolding via `pixi run`:
 
 ```bash
+pixi run alire-setup                         # Pin immutable alire-index SHA, select GNAT/GPRbuild & audit crate origins
 pixi run prove-katas                         # Gold gnatprove (--mode=all --level=4 --checks-as-errors=on, 0 unproved VCs)
 pixi run ada-format                          # gnatformat across checked-in SPARK & AUnit GPR projects
 pixi run ada-format-check                    # gnatformat --check gate

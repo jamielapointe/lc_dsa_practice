@@ -157,6 +157,9 @@ KNOWN_PIXI_EXECUTABLES: frozenset[str] = frozenset({
     "basedpyright",
     "bash",
     "cargo",
+    "cargo-audit",
+    "cargo-deny",
+    "cargo-llvm-cov",
     "clang",
     "clang++",
     "clang-format",
@@ -195,6 +198,7 @@ KNOWN_PIXI_EXECUTABLES: frozenset[str] = frozenset({
     "sphinx-build",
     "taplo",
     "tlc",
+    "tombi",
     "ty",
     "uv",
     "zizmor",
@@ -315,7 +319,8 @@ EVG003_TOOL_PIN_RE = re.compile(
     r"\bdriver\s+\d{3}\.\d+(?:\.\d+)?|"
     r"\b(?:python|cmake|clang(?:\+\+)?|llvm|rust|marimo|pytest|pixi|uv|pymc|arviz|"
     r"eigen|corrosion|newton|warp|gnatprove|gnat_native|gprbuild|alr|direnv|"
-    r"nanobind|scikit-build-core|nodejs|google\s+adk|adk|cuda|ruff|basedpyright|rumdl|prek)"
+    r"nanobind|scikit-build-core|nodejs|google\s+adk|adk|cuda|ruff|basedpyright|rumdl|prek|"
+    r"mise|tombi|zizmor|cargo-audit|cargo-deny|cargo-llvm-cov)"
     r"[\s`]*[>=^~<]*[\s`]*v?\d+\.\d+(?:\.\d+)?\+?"
     r")"
 )
@@ -1267,7 +1272,7 @@ def scan_evergreen_and_secrets(
                     path=rel_path,
                     line=line_no,
                     message=f"Volatile minor/patch tool, skill-version, or driver pin: {match.group(0)!r}.",
-                    suggestion="Defer tool/package versions to manifests (pixi.toml, pyproject.toml, Cargo.toml, alire.toml).",
+                    suggestion="Defer tool/package versions to manifests (pixi.toml, mise.toml, pyproject.toml, Cargo.toml, alire.toml).",
                 )
             )
         if match := EVG004_DEPRECATED_RE.search(line):

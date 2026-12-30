@@ -28,6 +28,15 @@ from typing import cast
 import pytest
 import yaml
 
+from scripts.ci.check_agentic_hygiene import (
+    DEFAULT_IGNORED_DIRS,
+    EVG003_TOOL_PIN_RE,
+    KNOWN_PIXI_EXECUTABLES,
+    Finding,
+    HygieneCode,
+    scan_evergreen_and_secrets,
+)
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 AGENTS_MD_PATH = REPO_ROOT / "AGENTS.md"
@@ -756,3 +765,60 @@ class TestAgentRuleValidatorBoundaryCases:
         bloated_ref = b"# Oversized Reference\n\n" + b"y" * REFERENCE_SHARD_MAX_BYTES
         with pytest.raises(ValueError, match="Reference shard size"):
             _validate_reference_shard(bloated_ref, tmp_path)
+
+
+@pytest.mark.unit
+class TestAgenticHygieneToolchainGuards:
+    """Verifies check_agentic_hygiene.py covers Pixi-hosted mise and decoupled CLIs."""
+
+    def test_known_executables_and_ignored_dirs_cover_toolchain_clis(self) -> None:
+        """Verify mise, tombi, and cargo-* CLIs and .mise dir are registered."""
+        assert ".mise" in DEFAULT_IGNORED_DIRS
+        expected_executables = {
+            "mise",
+            "tombi",
+            "cargo-audit",
+            "cargo-deny",
+            "cargo-llvm-cov",
+        }
+        assert expected_executables <= KNOWN_PIXI_EXECUTABLES
+
+    @pytest.mark.parametrize(
+        "pinned_text",
+        [
+            "Install mise 2026.12.21 via Pixi.",
+            "Format TOML with tombi >=1.12.10.",
+            "Audit workflows with zizmor 1.33.1.",
+            "Run cargo-audit 0.23.0 via mise.",
+            "Enforce cargo-deny 0.22.3 bans.",
+            "Collect coverage with cargo-llvm-cov 0.9.4.",
+            "Pin alr 2.1.1 in CI.",
+        ],
+    )
+    def test_evg003_rejects_volatile_toolchain_pins(self, pinned_text: str) -> None:
+        """Reject hardcoded minor/patch pins for mise, tombi, zizmor, cargo-*, and alr."""
+        assert EVG003_TOOL_PIN_RE.search(pinned_text) is not None
+        findings: list[Finding] = []
+        scan_evergreen_and_secrets(
+            pinned_text,
+            "AGENTS.md",
+            findings,
+            check_evg003=True,
+        )
+        assert any(finding.code is HygieneCode.EVG003 for finding in findings)
+
+    def test_evg003_allows_evergreen_unversioned_toolchain_references(self) -> None:
+        """Allow evergreen references to mise, tombi, zizmor, cargo-*, and alr."""
+        evergreen = (
+            "Pixi-hosted mise pins cargo-audit, cargo-deny, and cargo-llvm-cov in "
+            "mise.toml/mise.lock; tombi formats TOML, zizmor audits workflows, and "
+            "alr drives SPARK Ada 2022 katas.\n"
+        )
+        findings: list[Finding] = []
+        scan_evergreen_and_secrets(
+            evergreen,
+            "AGENTS.md",
+            findings,
+            check_evg003=True,
+        )
+        assert not findings
