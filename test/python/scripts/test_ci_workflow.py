@@ -28,6 +28,8 @@ from typing import cast
 import pytest
 import yaml
 
+from scripts.crubit import bootstrap_crubit
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
@@ -436,6 +438,7 @@ def validate_cache_isolation(workflow: dict[str, object]) -> None:
 
     _validate_rust_and_miri_caches(jobs)
     _validate_mise_caches(jobs)
+    _validate_crubit_cache(jobs)
     _validate_alire_cache(jobs)
 
 
@@ -557,6 +560,40 @@ def _validate_mise_caches(jobs: dict[str, dict[str, object]]) -> None:
                 f"key={mise_key!r}, restore={mise_restore!r}"
             )
             raise ValueError(msg)
+
+
+def _validate_crubit_cache(jobs: dict[str, dict[str, object]]) -> None:
+    """Verifies the `build/crubit` cache key stays pinned to `bootstrap_crubit.CRUBIT_COMMIT`.
+
+    Args:
+        jobs: Mapping of all workflow jobs.
+
+    Raises:
+        ValueError: If the `crubit-interop` cache step is missing or drifts from
+            `scripts/crubit/bootstrap_crubit.py`'s pinned `CRUBIT_COMMIT`.
+    """
+    crubit_caches = _cache_steps_for_job(jobs["crubit-interop"], "crubit-interop")
+    crubit_cfgs = [
+        cfg
+        for cfg in crubit_caches
+        if _multiline_items(cfg.get("path")) == ("build/crubit",)
+    ]
+    if len(crubit_cfgs) != 1:
+        msg = "crubit-interop must define exactly one path='build/crubit' cache step"
+        raise ValueError(msg)
+
+    expected_key = (
+        f"crubit-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-"
+        f"{bootstrap_crubit.CRUBIT_COMMIT}-"
+        "${{ hashFiles('scripts/crubit/bootstrap_crubit.py', 'pixi.toml', 'pixi.lock', 'pyproject.toml') }}"
+    )
+    actual_key = str(crubit_cfgs[0].get("key", ""))
+    if actual_key != expected_key:
+        msg = (
+            "crubit-interop build/crubit cache key drifted from bootstrap_crubit.CRUBIT_COMMIT: "
+            f"got {actual_key!r}, expected {expected_key!r}"
+        )
+        raise ValueError(msg)
 
 
 def _validate_alire_cache(jobs: dict[str, dict[str, object]]) -> None:
@@ -1175,6 +1212,18 @@ class TestWorkflowValidatorBoundaryCases:
         })
         with pytest.raises(ValueError, match="must not cache path='build/mise'"):
             validate_cache_isolation(workflow)
+
+    def test_rejects_stale_crubit_commit_in_cache_key(self) -> None:
+        """Reject Crubit cache keys whose commit SHA drifts from bootstrap_crubit.py."""
+        drifted_yaml = CI_WORKFLOW_PATH.read_text(encoding="utf-8").replace(
+            bootstrap_crubit.CRUBIT_COMMIT,
+            "0" * 40,
+            1,
+        )
+        with pytest.raises(
+            ValueError, match=r"drifted from bootstrap_crubit\.CRUBIT_COMMIT"
+        ):
+            validate_cache_isolation(_load_workflow(drifted_yaml))
 
     def test_accepts_sha_pinned_subpath_action_and_rejects_tag_ref(self) -> None:
         """Accept SHA-pinned subpath actions like codeql-action and reject tag refs."""

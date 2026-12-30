@@ -20,7 +20,7 @@ All Crubit sources, Rust compiler internals, and code-generation binaries are bo
 
 | Artifact | Pin / Location | Notes |
 | :--- | :--- | :--- |
-| Google Crubit source | `b7805b5d09574033ec3144d59715a539a4f652b0` | Cloned into `build/crubit/src` with local LLVM 23.1.3 compatibility patches |
+| Google Crubit source | `f6a1fbf4851b525b0af831d4b8c1249997e3ca1f` | Cloned cleanly into `build/crubit/src` (upstream LLVM 23.1.3 CMake build; no local patches or Abseil/Protobuf builds) |
 | Hermetic Rust sysroot | `1.101.0` (`2026-12-24`) | Official `rust` + `rustc-dev` tarballs SHA-256 verified into `build/crubit/toolchain/sysroot` |
 | Supported host triples | `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` | Auto-detected via host OS/architecture |
 | Generator binaries | `build/crubit/install/bin/` | `cargo-cpp_api_from_rust`, `cc_bindings_from_rs`, and `rs_bindings_from_cc` |
