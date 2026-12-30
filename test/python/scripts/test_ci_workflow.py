@@ -935,31 +935,101 @@ def validate_supply_chain_cooldowns(
         )
         raise ValueError(msg)
 
-    raw_rules = renovate_data.get("packageRules")
+    _validate_renovate_package_rules(renovate_data.get("packageRules"))
+
+
+def _extract_rule_managers(rule: dict[str, object]) -> set[str] | None:
+    """Extracts string manager names from a Renovate rule's `matchManagers` list.
+
+    Args:
+        rule: Parsed Renovate `packageRules` entry.
+
+    Returns:
+        Set of manager names if `matchManagers` is a list, otherwise `None`.
+    """
+    raw_managers = rule.get("matchManagers")
+    if not isinstance(raw_managers, list):
+        return None
+    return {mgr for mgr in cast("list[object]", raw_managers) if isinstance(mgr, str)}
+
+
+def _is_lfm_release_age_exemption(
+    rule: dict[str, object],
+    managers: set[str] | None,
+) -> bool:
+    """Returns whether a Renovate rule resets `minimumReleaseAge: null` for LFM.
+
+    Args:
+        rule: Parsed Renovate `packageRules` entry.
+        managers: Extracted `matchManagers` set, or `None` if unscoped.
+
+    Returns:
+        `True` if the rule sets `minimumReleaseAge: None` for `lockFileMaintenance`
+        covering at least `pixi` and `mise` (or all managers).
+    """
+    if "minimumReleaseAge" not in rule or rule["minimumReleaseAge"] is not None:
+        return False
+    raw_update_types = rule.get("matchUpdateTypes")
+    if not isinstance(raw_update_types, list):
+        return False
+    has_lfm = "lockFileMaintenance" in cast("list[object]", raw_update_types)
+    covers_lock_managers = managers is None or managers >= {"pixi", "mise"}
+    return has_lfm and covers_lock_managers
+
+
+def _validate_renovate_package_rules(raw_rules: object) -> None:
+    """Validates Renovate 4-day buffer and trailing `lockFileMaintenance` exemption.
+
+    Args:
+        raw_rules: Parsed `packageRules` list from `renovate.json5`.
+
+    Raises:
+        ValueError: If the 4-day buffer rule is absent or if no subsequent
+            `lockFileMaintenance` `minimumReleaseAge: null` override follows all
+            non-null `minimumReleaseAge` rules.
+    """
     if not isinstance(raw_rules, list) or not raw_rules:
         msg = "renovate.packageRules must be a non-empty list"
         raise ValueError(msg)
 
-    has_buffer_rule = False
+    buffer_rule_idx: int | None = None
+    last_non_null_release_age_idx: int | None = None
+    lfm_override_idx: int | None = None
+
     for idx, entry in enumerate(cast("list[object]", raw_rules)):
         rule = _as_str_dict(entry, f"renovate.packageRules[{idx}]")
-        if rule.get("minimumReleaseAge") != EXPECTED_RENOVATE_BUFFER_RELEASE_AGE:
-            continue
-        raw_managers = rule.get("matchManagers")
-        if not isinstance(raw_managers, list):
-            continue
-        managers = {
-            mgr for mgr in cast("list[object]", raw_managers) if isinstance(mgr, str)
-        }
-        if managers >= EXPECTED_RENOVATE_BUFFER_MANAGERS:
-            has_buffer_rule = True
-            break
+        release_age = rule.get("minimumReleaseAge")
+        if release_age is not None:
+            last_non_null_release_age_idx = idx
 
-    if not has_buffer_rule:
+        managers = _extract_rule_managers(rule)
+        if (
+            release_age == EXPECTED_RENOVATE_BUFFER_RELEASE_AGE
+            and managers is not None
+            and managers >= EXPECTED_RENOVATE_BUFFER_MANAGERS
+        ):
+            buffer_rule_idx = idx
+
+        if _is_lfm_release_age_exemption(rule, managers):
+            lfm_override_idx = idx
+
+    if buffer_rule_idx is None:
         msg = (
             "renovate.packageRules must declare minimumReleaseAge="
             f"{EXPECTED_RENOVATE_BUFFER_RELEASE_AGE!r} covering "
             f"{sorted(EXPECTED_RENOVATE_BUFFER_MANAGERS)!r}"
+        )
+        raise ValueError(msg)
+
+    if (
+        lfm_override_idx is None
+        or last_non_null_release_age_idx is None
+        or lfm_override_idx <= last_non_null_release_age_idx
+    ):
+        msg = (
+            "renovate.packageRules must declare a matchUpdateTypes="
+            "['lockFileMaintenance'] rule with minimumReleaseAge=null after the "
+            "4-day buffer rule so lockFileMaintenance is not clobbered"
         )
         raise ValueError(msg)
 
@@ -1137,7 +1207,11 @@ class TestWorkflowValidatorBoundaryCases:
                 {
                     "matchManagers": ["pixi", "pep621", "pep723", "mise"],
                     "minimumReleaseAge": "4 days",
-                }
+                },
+                {
+                    "matchUpdateTypes": ["lockFileMaintenance"],
+                    "minimumReleaseAge": None,
+                },
             ],
         }
         pruned_string_pixi: dict[str, object] = {
@@ -1156,22 +1230,25 @@ class TestWorkflowValidatorBoundaryCases:
         validate_supply_chain_cooldowns(pruned_table_pixi, valid_renovate)
 
     def test_cooldown_validator_rejects_cutoff_and_renovate_buffer_drift(self) -> None:
-        """Reject missing/wrong Pixi cutoffs, non-null LFM age, or incomplete 4d rule."""
+        """Reject missing/wrong Pixi cutoffs, non-null LFM age, or incomplete/misordered rules."""
         valid_pixi: dict[str, object] = {
             "workspace": {
                 "exclude-newer": {"cutoff": "3d"},
                 "pypi-exclude-newer": {"cutoff": "3d"},
             }
         }
+        buffer_rule: dict[str, object] = {
+            "matchManagers": ["pixi", "pep621", "pep723", "mise"],
+            "minimumReleaseAge": "4 days",
+        }
+        lfm_override_rule: dict[str, object] = {
+            "matchUpdateTypes": ["lockFileMaintenance"],
+            "minimumReleaseAge": None,
+        }
         valid_renovate: dict[str, object] = {
             "minimumReleaseAge": "3 days",
             "lockFileMaintenance": {"enabled": True, "minimumReleaseAge": None},
-            "packageRules": [
-                {
-                    "matchManagers": ["pixi", "pep621", "pep723", "mise"],
-                    "minimumReleaseAge": "4 days",
-                }
-            ],
+            "packageRules": [buffer_rule, lfm_override_rule],
         }
 
         missing_pypi: dict[str, object] = {"workspace": {"exclude-newer": "3d"}}
@@ -1197,11 +1274,26 @@ class TestWorkflowValidatorBoundaryCases:
                 {
                     "matchManagers": ["pixi", "pep621", "pep723"],
                     "minimumReleaseAge": "4 days",
-                }
+                },
+                lfm_override_rule,
             ],
         }
         with pytest.raises(ValueError, match="minimumReleaseAge='4 days'"):
             validate_supply_chain_cooldowns(valid_pixi, missing_mise_buffer)
+
+        missing_lfm_override: dict[str, object] = {
+            **valid_renovate,
+            "packageRules": [buffer_rule],
+        }
+        with pytest.raises(ValueError, match="lockFileMaintenance"):
+            validate_supply_chain_cooldowns(valid_pixi, missing_lfm_override)
+
+        misordered_lfm_override: dict[str, object] = {
+            **valid_renovate,
+            "packageRules": [lfm_override_rule, buffer_rule],
+        }
+        with pytest.raises(ValueError, match="lockFileMaintenance"):
+            validate_supply_chain_cooldowns(valid_pixi, misordered_lfm_override)
 
 
 def _assert_checkout_disables_credentials(workflow: dict[str, object]) -> None:
