@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 logger: Final[structlog.stdlib.BoundLogger] = rust_dist.build_stderr_logger(__name__)
 DEFAULT_CRUBIT_DIR: Final[Path] = Path("build/crubit")
 
-CRUBIT_COMMIT = "b7805b5d09574033ec3144d59715a539a4f652b0"
+CRUBIT_COMMIT = "f6a1fbf4851b525b0af831d4b8c1249997e3ca1f"
 CRUBIT_REPO_URL = "https://github.com/google/crubit.git"
 RUST_VERSION = "1.101.0"
 RUST_DIST_DATE = "2026-12-24"
@@ -304,6 +304,10 @@ def download_verified_file(url: str, dest: Path, expected_sha256: str) -> Path:
 def ensure_crubit_source(layout: CrubitLayout) -> None:
     """Clones or checks out Google Crubit at the pinned commit.
 
+    Discards any dirty tracked or untracked state in an existing checkout
+    (such as legacy local patches from an older bootstrap) before checking out
+    ``CRUBIT_COMMIT``.
+
     Args:
         layout: Crubit directory layout.
 
@@ -325,18 +329,32 @@ def ensure_crubit_source(layout: CrubitLayout) -> None:
         src_dir.parent.mkdir(parents=True, exist_ok=True)
         _run(["git", "clone", "--filter=blob:none", CRUBIT_REPO_URL, str(src_dir)])
 
+    _run(["git", "-C", str(src_dir), "clean", "-fdx"])
     head = _run(
         ["git", "-C", str(src_dir), "rev-parse", "HEAD"], capture_output=True
     ).stdout.strip()
     if head != CRUBIT_COMMIT:
         _run(["git", "-C", str(src_dir), "fetch", "--depth=1", "origin", CRUBIT_COMMIT])
-        _run(["git", "-C", str(src_dir), "checkout", "--detach", CRUBIT_COMMIT])
-        head = _run(
-            ["git", "-C", str(src_dir), "rev-parse", "HEAD"], capture_output=True
-        ).stdout.strip()
-        if head != CRUBIT_COMMIT:
-            message = f"Crubit checkout at {src_dir} resolved to {head}, expected {CRUBIT_COMMIT}"
-            raise BootstrapError(message)
+        _run([
+            "git",
+            "-C",
+            str(src_dir),
+            "checkout",
+            "--force",
+            "--detach",
+            CRUBIT_COMMIT,
+        ])
+    else:
+        _run(["git", "-C", str(src_dir), "reset", "--hard", CRUBIT_COMMIT])
+
+    head = _run(
+        ["git", "-C", str(src_dir), "rev-parse", "HEAD"], capture_output=True
+    ).stdout.strip()
+    if head != CRUBIT_COMMIT:
+        message = (
+            f"Crubit checkout at {src_dir} resolved to {head}, expected {CRUBIT_COMMIT}"
+        )
+        raise BootstrapError(message)
 
     write_stamp(stamp_path, expected_stamp)
 
@@ -592,142 +610,6 @@ def _resolve_conda_clang() -> tuple[Path, Path]:
     raise BootstrapError(message)
 
 
-def _patch_crubit_cmake_inputs(src_dir: Path) -> None:
-    """Filters nonexistent `.proto` entries in Crubit's CMake inputs helper.
-
-    Crubit commit ``b7805b5d`` deleted ``rs_bindings_from_cc/ir.proto`` and
-    ``generate_bindings.proto`` after migrating to the ad-hoc IR while leaving
-    stale paths in ``cmake/rs_bindings_from_cc/cargo_inputs.cmake``.
-
-    Args:
-        src_dir: Cloned Crubit source root inside gitignored ``build/crubit/src``.
-    """
-    cargo_inputs = src_dir / "cmake" / "rs_bindings_from_cc" / "cargo_inputs.cmake"
-    if not cargo_inputs.is_file():
-        return
-    original = cargo_inputs.read_text(encoding="utf-8")
-    old_block = (
-        "  foreach(proto IN LISTS protos)\n"
-        '    string(REGEX REPLACE "\\\\.proto$" "" stem "${proto}")\n'
-        '    list(APPEND inputs "${CRUBIT_SOURCE_ROOT}/${proto}")\n'
-        '    list(APPEND outputs "${proto_gen_dir}/${stem}.pb.h" "${proto_gen_dir}/${stem}.pb.cc")\n'
-        "  endforeach()\n"
-        "\n"
-        "  add_custom_command(\n"
-        "    OUTPUT ${outputs}\n"
-        '    COMMAND "${protoc}" "--cpp_out=${proto_gen_dir}" "-I${CRUBIT_SOURCE_ROOT}" ${inputs}\n'
-        "    DEPENDS ${inputs} ${protoc_depends}\n"
-        '    COMMENT "Generating C++ Protobuf sources"\n'
-        "    VERBATIM\n"
-        "  )"
-    )
-    new_block = (
-        "  foreach(proto IN LISTS protos)\n"
-        '    if(EXISTS "${CRUBIT_SOURCE_ROOT}/${proto}")\n'
-        '      string(REGEX REPLACE "\\\\.proto$" "" stem "${proto}")\n'
-        '      list(APPEND inputs "${CRUBIT_SOURCE_ROOT}/${proto}")\n'
-        '      list(APPEND outputs "${proto_gen_dir}/${stem}.pb.h" "${proto_gen_dir}/${stem}.pb.cc")\n'
-        "    endif()\n"
-        "  endforeach()\n"
-        "\n"
-        "  if(inputs)\n"
-        "    add_custom_command(\n"
-        "      OUTPUT ${outputs}\n"
-        '      COMMAND "${protoc}" "--cpp_out=${proto_gen_dir}" "-I${CRUBIT_SOURCE_ROOT}" ${inputs}\n'
-        "      DEPENDS ${inputs} ${protoc_depends}\n"
-        '      COMMENT "Generating C++ Protobuf sources"\n'
-        "      VERBATIM\n"
-        "    )\n"
-        "  endif()"
-    )
-    if old_block in original and new_block not in original:
-        cargo_inputs.write_text(
-            original.replace(old_block, new_block, 1), encoding="utf-8"
-        )
-
-    function_cc = src_dir / "rs_bindings_from_cc" / "importers" / "function.cc"
-    if function_cc.is_file():
-        src_text = function_cc.read_text(encoding="utf-8")
-        updated = src_text.replace(
-            "if (clang::ASTContext::isPFPField(field_decl)) {",
-            "if (record_decl->getASTContext().isPFPField(field_decl)) {",
-        ).replace(
-            "if (clang::ASTContext::isPFPField(field) ||",
-            "if (ast_context.isPFPField(field) ||",
-        )
-        if updated != src_text:
-            function_cc.write_text(updated, encoding="utf-8")
-
-    ir_from_cc_h = src_dir / "rs_bindings_from_cc" / "ir_from_cc.h"
-    if ir_from_cc_h.is_file():
-        src_text = ir_from_cc_h.read_text(encoding="utf-8")
-        updated = (
-            src_text
-            .replace(
-                "llvm::DenseMap<HeaderName, std::string> virtual_headers_contents_for_testing =\n      {};",
-                "llvm::DenseMap<HeaderName, std::string> virtual_headers_contents_for_testing{};",
-            )
-            .replace(
-                "llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets = {};",
-                "llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets{};",
-            )
-            .replace(
-                "llvm::DenseMap<BazelLabel, llvm::StringSet<>> crubit_features = {};",
-                "llvm::DenseMap<BazelLabel, llvm::StringSet<>> crubit_features{};",
-            )
-            .replace(
-                "llvm::DenseMap<BazelLabel, std::string> crate_names = {};",
-                "llvm::DenseMap<BazelLabel, std::string> crate_names{};",
-            )
-        )
-        if updated != src_text:
-            ir_from_cc_h.write_text(updated, encoding="utf-8")
-
-    cmdline_h = src_dir / "rs_bindings_from_cc" / "cmdline.h"
-    if cmdline_h.is_file():
-        src_text = cmdline_h.read_text(encoding="utf-8")
-        updated = (
-            src_text
-            .replace(
-                "llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets;",
-                "llvm::DenseMap<HeaderName, BazelLabel> headers_to_targets{};",
-            )
-            .replace(
-                "llvm::DenseMap<BazelLabel, llvm::StringSet<>> target_to_features;",
-                "llvm::DenseMap<BazelLabel, llvm::StringSet<>> target_to_features{};",
-            )
-            .replace(
-                "llvm::DenseMap<BazelLabel, std::string> target_to_crate_name;",
-                "llvm::DenseMap<BazelLabel, std::string> target_to_crate_name{};",
-            )
-        )
-        if updated != src_text:
-            cmdline_h.write_text(updated, encoding="utf-8")
-
-    importer_cc = src_dir / "rs_bindings_from_cc" / "importer.cc"
-    if importer_cc.is_file():
-        src_text = importer_cc.read_text(encoding="utf-8")
-        updated = src_text.replace(
-            "(comment_options.RetainCommentsFromSystemHeaders ||\n"
-            "         !IsInSystemHeader(sm.getLocForStartOfFile(file)))",
-            "(!IsInSystemHeader(sm.getLocForStartOfFile(file)))",
-        )
-        if updated != src_text:
-            importer_cc.write_text(updated, encoding="utf-8")
-
-    gen_bindings_h = (
-        src_dir / "rs_bindings_from_cc" / "generate_bindings_and_metadata.h"
-    )
-    if gen_bindings_h.is_file():
-        src_text = gen_bindings_h.read_text(encoding="utf-8")
-        updated = src_text.replace(
-            "virtual_headers_contents_for_testing = {});",
-            "virtual_headers_contents_for_testing = llvm::DenseMap<HeaderName, std::string>());",
-        )
-        if updated != src_text:
-            gen_bindings_h.write_text(updated, encoding="utf-8")
-
-
 def _query_clang_version_line(clangxx: Path) -> str:
     """Returns the first line of ``clang++ --version`` output.
 
@@ -773,10 +655,17 @@ def ensure_rs_bindings_from_cc(
         "triple": triple,
         "schema": TOOL_SCHEMA_VERSION,
     }
-    if read_stamp(stamp_path) == expected_stamp and installed_bin.is_file():
+    current_stamp = read_stamp(stamp_path)
+    if current_stamp == expected_stamp and installed_bin.is_file():
         return
 
-    _patch_crubit_cmake_inputs(layout.src_dir)
+    if current_stamp != expected_stamp and layout.rs_bindings_build_dir.exists():
+        logger.info(
+            "Removing stale rs_bindings_from_cc build directory",
+            path=str(layout.rs_bindings_build_dir),
+        )
+        shutil.rmtree(layout.rs_bindings_build_dir)
+
     cargo_bin = layout.sysroot_dir / "bin" / "cargo"
     rustc_bin = layout.sysroot_dir / "bin" / "rustc"
 
@@ -802,6 +691,7 @@ def ensure_rs_bindings_from_cc(
         f"-DCMAKE_C_COMPILER={clang}",
         f"-DCMAKE_CXX_COMPILER={clangxx}",
         f"-DCRUBIT_CARGO={cargo_bin}",
+        f"-DCRUBIT_RUSTC={rustc_bin}",
         "-DCRUBIT_CARGO_PROFILE=release",
     ]
     _run(configure_cmd, env=env)

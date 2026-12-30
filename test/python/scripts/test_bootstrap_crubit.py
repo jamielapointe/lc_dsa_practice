@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 from typing import TYPE_CHECKING, Self
 
 import httpx
@@ -11,7 +12,7 @@ from scripts.crubit import bootstrap_crubit
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
     from pathlib import Path
 
 
@@ -359,3 +360,188 @@ def test_parse_args_preserves_flags(tmp_path: Path) -> None:
     assert opts.print_env is True
     assert opts.jobs == 4
     assert opts.verbose is True
+
+
+def test_legacy_cmake_patch_helper_is_retired() -> None:
+    """All 6 legacy local CMake/LLVM patches are retired upstream."""
+    assert not hasattr(bootstrap_crubit, "_patch_crubit_cmake_inputs")
+
+
+def _git(cwd: Path, *args: str) -> str:
+    """Runs a local git command for offline repository fixture setup.
+
+    Args:
+        cwd: Git working directory.
+        *args: Git subcommand and arguments.
+
+    Returns:
+        Stripped stdout output.
+    """
+    proc = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return proc.stdout.strip()
+
+
+def test_ensure_crubit_source_upgrades_dirty_checkout_cleanly(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Upgrading from a locally patched checkout discards dirty state and untracked files."""
+    origin_dir = tmp_path / "origin"
+    origin_dir.mkdir()
+    _git(origin_dir, "init", "-b", "main")
+    _git(origin_dir, "config", "user.email", "test@example.com")
+    _git(origin_dir, "config", "user.name", "Test User")
+    _git(origin_dir, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+    tracked = origin_dir / "cmake_inputs.cmake"
+    tracked.write_text("v1\n", encoding="utf-8")
+    _git(origin_dir, "add", "cmake_inputs.cmake")
+    _git(origin_dir, "commit", "-m", "v1")
+    old_commit = _git(origin_dir, "rev-parse", "HEAD")
+
+    tracked.write_text("v2-upstream\n", encoding="utf-8")
+    _git(origin_dir, "add", "cmake_inputs.cmake")
+    _git(origin_dir, "commit", "-m", "v2")
+    new_commit = _git(origin_dir, "rev-parse", "HEAD")
+
+    layout = bootstrap_crubit.CrubitLayout(root=(tmp_path / "crubit").resolve())
+    _git(tmp_path, "clone", origin_dir.as_uri(), str(layout.src_dir))
+    _git(layout.src_dir, "checkout", "--detach", old_commit)
+
+    # Simulate legacy _patch_crubit_cmake_inputs() edits plus an untracked artifact.
+    (layout.src_dir / "cmake_inputs.cmake").write_text(
+        "v1-locally-patched\n", encoding="utf-8"
+    )
+    stray_file = layout.src_dir / "stray_untracked.tmp"
+    stray_file.write_text("stale\n", encoding="utf-8")
+    bootstrap_crubit.write_stamp(
+        layout.stamps_dir / "source.stamp",
+        {"commit": old_commit, "repo": origin_dir.as_uri()},
+    )
+
+    monkeypatch.setattr(bootstrap_crubit, "CRUBIT_REPO_URL", origin_dir.as_uri())
+    monkeypatch.setattr(bootstrap_crubit, "CRUBIT_COMMIT", new_commit)
+
+    bootstrap_crubit.ensure_crubit_source(layout)
+
+    assert _git(layout.src_dir, "rev-parse", "HEAD") == new_commit
+    assert (layout.src_dir / "cmake_inputs.cmake").read_text(
+        encoding="utf-8"
+    ) == "v2-upstream\n"
+    assert not stray_file.exists()
+    assert not _git(layout.src_dir, "status", "--porcelain")
+    assert bootstrap_crubit.read_stamp(layout.stamps_dir / "source.stamp") == {
+        "commit": new_commit,
+        "repo": origin_dir.as_uri(),
+    }
+
+    # Simulate dirty working tree at the same commit when source.stamp is missing.
+    (layout.src_dir / "cmake_inputs.cmake").write_text("dirty\n", encoding="utf-8")
+    (layout.stamps_dir / "source.stamp").unlink()
+
+    bootstrap_crubit.ensure_crubit_source(layout)
+
+    assert (layout.src_dir / "cmake_inputs.cmake").read_text(
+        encoding="utf-8"
+    ) == "v2-upstream\n"
+    assert not _git(layout.src_dir, "status", "--porcelain")
+
+
+def test_ensure_rs_bindings_from_cc_wipes_stale_build_dir_and_passes_rustc(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Stale rs_bindings_from_cc stamps wipe old CMake/Abseil build artifacts and pass CRUBIT_RUSTC."""
+    triple = "x86_64-unknown-linux-gnu"
+    layout = bootstrap_crubit.CrubitLayout(root=(tmp_path / "crubit").resolve())
+    (layout.sysroot_dir / "bin").mkdir(parents=True)
+    cargo_bin = layout.sysroot_dir / "bin" / "cargo"
+    rustc_bin = layout.sysroot_dir / "bin" / "rustc"
+    cargo_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    rustc_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    # Populate stale CMakeCache.txt and legacy Abseil/Protobuf artifacts from an old commit.
+    stale_cache = layout.rs_bindings_build_dir / "CMakeCache.txt"
+    stale_absl = layout.rs_bindings_build_dir / "_deps" / "abseil-src" / "marker.txt"
+    stale_absl.parent.mkdir(parents=True)
+    stale_cache.write_text("CRUBIT_ABSL_VERSION:STRING=20260526.0\n", encoding="utf-8")
+    stale_absl.write_text("legacy-abseil\n", encoding="utf-8")
+    bootstrap_crubit.write_stamp(
+        layout.stamps_dir / "rs_bindings_from_cc.stamp",
+        {
+            "clang_version": "clang version 23.1.7",
+            "commit": "0" * 40,
+            "rust_version": bootstrap_crubit.RUST_VERSION,
+            "triple": triple,
+            "schema": bootstrap_crubit.TOOL_SCHEMA_VERSION,
+        },
+    )
+
+    clang_bin = tmp_path / "bin" / "clang"
+    clangxx_bin = tmp_path / "bin" / "clang++"
+    recorded_cmds: list[list[str]] = []
+
+    def _fake_resolve_clang() -> tuple[Path, Path]:
+        return clang_bin, clangxx_bin
+
+    def _fake_clang_version(_clangxx: Path) -> str:
+        return "clang version 23.1.7"
+
+    def _fake_run(
+        cmd: Sequence[str],
+        *,
+        cwd: Path | None = None,
+        env: dict[str, str] | None = None,
+        capture_output: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        _ = (cwd, env, capture_output)
+        cmd_list = list(cmd)
+        recorded_cmds.append(cmd_list)
+        if cmd_list[:2] == ["cmake", "-S"]:
+            assert not layout.rs_bindings_build_dir.exists()
+            layout.rs_bindings_build_dir.mkdir(parents=True, exist_ok=True)
+        elif cmd_list[:2] == ["cmake", "--build"]:
+            built_bin = layout.rs_bindings_build_dir / "bin" / "rs_bindings_from_cc"
+            built_bin.parent.mkdir(parents=True, exist_ok=True)
+            built_bin.write_bytes(b"new-rs-bindings")
+        return subprocess.CompletedProcess(cmd_list, 0, "", "")
+
+    monkeypatch.setattr(bootstrap_crubit, "_resolve_conda_clang", _fake_resolve_clang)
+    monkeypatch.setattr(
+        bootstrap_crubit, "_query_clang_version_line", _fake_clang_version
+    )
+    monkeypatch.setattr(bootstrap_crubit, "_run", _fake_run)
+
+    bootstrap_crubit.ensure_rs_bindings_from_cc(layout, triple, jobs=4)
+
+    assert not stale_cache.exists()
+    assert not stale_absl.exists()
+    assert (layout.install_bin_dir / "rs_bindings_from_cc").read_bytes() == (
+        b"new-rs-bindings"
+    )
+    assert len(recorded_cmds) == 2
+    configure_cmd, build_cmd = recorded_cmds
+    assert f"-DCRUBIT_CARGO={cargo_bin}" in configure_cmd
+    assert f"-DCRUBIT_RUSTC={rustc_bin}" in configure_cmd
+    assert build_cmd == [
+        "cmake",
+        "--build",
+        str(layout.rs_bindings_build_dir),
+        "--parallel",
+        "4",
+    ]
+    assert bootstrap_crubit.read_stamp(
+        layout.stamps_dir / "rs_bindings_from_cc.stamp"
+    ) == {
+        "clang_version": "clang version 23.1.7",
+        "commit": bootstrap_crubit.CRUBIT_COMMIT,
+        "rust_version": bootstrap_crubit.RUST_VERSION,
+        "triple": triple,
+        "schema": bootstrap_crubit.TOOL_SCHEMA_VERSION,
+    }
