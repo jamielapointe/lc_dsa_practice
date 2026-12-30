@@ -143,7 +143,8 @@ grouped pull requests before 6:00 AM on Mondays (Pacific): `github-actions`, `pr
 natively via `MISE_SAFE=1`, including the `rustsec/rustsec` `cargo-audit/v*` override), Alire custom managers (`alire-project/alire`, pinned `alire-index`
 SHA, `GNAT-FSF-builds`, and `AdaCore/aunit`), and weekly `lockFileMaintenance` (`pixi.lock`, keeping `minimumReleaseAge: null`). Native 3-day release-age
 enforcement is live in both `pixi.toml` (`[workspace.exclude-newer]` and `[workspace.pypi-exclude-newer]`, `cutoff = "3d"`) and `mise.toml`
-(`minimum_release_age = "3d"`); temporary exemptions for already-locked Dec 28–29 packages are prunable after `2027-01-01 02:00Z` via
-`pixi workspace exclude-newer prune` (and `pixi workspace exclude-newer unexempt --pypi gersemi tombi`, tracked in Issue #135). See
+(`minimum_release_age = "3d"`); temporary exemptions for Dec 27–30 packages are prunable after `2027-01-02 09:00Z` via `pixi workspace exclude-newer prune`
+and `pixi workspace exclude-newer unexempt --pypi annotated-types gersemi httpcore2 httpx2 rumdl sse-starlette tombi types-pyyaml zizmor` (tracked in
+Issue #135). See
 [`docs/adr/0001-polyglot-toolchain-sourcing-policy.md`](docs/adr/0001-polyglot-toolchain-sourcing-policy.md) for the Upstream `conda-forge` PR vs. Local
 Decoupling decision policy. Check the Dependency Dashboard issue for pending updates and verify all CI matrix jobs before merging.

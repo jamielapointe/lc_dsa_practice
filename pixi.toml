@@ -24,12 +24,20 @@ rust-std-x86_64-unknown-linux-gnu = { version = "==1.101.0", cutoff = "2026-12-2
 [workspace.pypi-exclude-newer]
 cutoff = "3d"
 
-# Temporary PyPI exemptions for direct manifest pins (< 3d old on 2026-12-30; Pixi PyPI
-# exemptions only support "*"). Remove after 2027-01-01 02:00Z via:
-#   pixi workspace exclude-newer unexempt --pypi gersemi tombi
+# Temporary PyPI exemptions for direct manifest pins and already-locked
+# transitive wheels (< 3d old on 2026-12-30; Pixi PyPI exemptions only support
+# "*"). Remove after 2027-01-02 09:00Z via:
+#   pixi workspace exclude-newer unexempt --pypi annotated-types gersemi httpcore2 httpx2 rumdl sse-starlette tombi types-pyyaml zizmor
 [workspace.pypi-exclude-newer.exemptions]
+annotated-types = "*"
 gersemi = "*"
+httpcore2 = "*"
+httpx2 = "*"
+rumdl = "*"
+sse-starlette = "*"
 tombi = "*"
+types-pyyaml = "*"
+zizmor = "*"
 
 [feature.py-base.activation.env]
 PYTHONPATH = "$PIXI_PROJECT_ROOT/src/python:$PIXI_PROJECT_ROOT/.agents/plugins/leetcode/src:$PIXI_PROJECT_ROOT"
@@ -158,18 +166,18 @@ actionlint = ">=1.7.12"
 lc-dsa-practice = { path = ".", editable = true }
 basedpyright = ">=1.40.3"
 deptry = ">=0.25.1"
-gersemi = ">=0.30.1"
+gersemi = ">=0.30.2"
 hypothesis = ">=6.179.0"
 pip-audit = ">=2.10.1"
 prek = ">=0.6.2"
 pytest-cov = ">=7.1.0"
 pytest-randomly = ">=5.1.0"
 ruff = ">=0.17.8"
-rumdl = ">=0.4.4"
-tombi = ">=1.12.10"
+rumdl = ">=0.4.5"
+tombi = ">=1.12.11"
 ty = ">=1.5.0"
-types-pyyaml = ">=6.0.12.20261226"
-zizmor = ">=1.33.1"
+types-pyyaml = ">=6.0.12.20261230"
+zizmor = ">=1.34.0"
 
 [feature.py-dev.tasks]
 audit = { cmd = "deptry . && pip-audit --skip-editable && mise exec -- python scripts/ci/audit_cargo.py", depends-on = ["tools-bootstrap"] }

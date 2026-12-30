@@ -10,7 +10,7 @@
 
 Downloads and SHA-256-verifies pinned official Rust nightly components
 (``rustc-nightly``, ``cargo-nightly``, ``rust-std-nightly``, ``rust-src-nightly``,
-and ``miri-nightly`` for ``2026-12-01``) into ``build/miri/downloads`` and
+and ``miri-nightly`` for ``2026-12-30``) into ``build/miri/downloads`` and
 ``build/miri/toolchain``, builds the cached Miri standard-library sysroot under
 ``MIRI_SYSROOT=build/miri/sysroot``, isolates Cargo's ephemeral Miri build
 artifacts into ``build/miri-target``, and executes ``cargo miri test`` on the
@@ -49,13 +49,13 @@ DEFAULT_MIRIFLAGS: Final[str] = (
     "-Zmiri-strict-provenance -Zmiri-symbolic-alignment-check"
 )
 
-NIGHTLY_DIST_DATE: Final[str] = "2026-12-01"
+NIGHTLY_DIST_DATE: Final[str] = "2026-12-30"
 RUST_DIST_BASE_URL: Final[str] = (
     f"https://static.rust-lang.org/dist/{NIGHTLY_DIST_DATE}"
 )
 RUST_SRC_FILENAME: Final[str] = "rust-src-nightly.tar.xz"
 RUST_SRC_SHA256: Final[str] = (
-    "9655d013e860d748aeb61a251ed85a564588fb35f5cffaadafc9572db7e4db66"
+    "3be340d607a057efe1107f35884e276f63ee8a41bd2e59837d6d802e09cec133"
 )
 STAMP_SCHEMA_VERSION: Final[int] = 1
 
@@ -102,24 +102,24 @@ NIGHTLY_SPECS: Final[frozendict[str, NightlyTarballSpec]] = frozendict[
 ]() | {
     "x86_64-unknown-linux-gnu": NightlyTarballSpec(
         triple="x86_64-unknown-linux-gnu",
-        rustc_sha256="c64b6c275bb46104f5c1318f025f11ae2ff5a945240c2be4cb9accb1f71395fc",
-        cargo_sha256="178b54e8db594e818c0ebffae7789cfbea7a49bb5ef9f14b71311d7c27babd6e",
-        rust_std_sha256="c399da246f0ca2adfab39a285b4655dcf2701ecb67962ef406cf464966d2911b",
-        miri_sha256="6f0363730daff902a313caa27df554de9ad5474b1e85d3b2ce7baf3ce7f88470",
+        rustc_sha256="bc19178d9fa220b4ed8557c72fbf61bcaa4cb7990b5a774e274b0ca514ee07ef",
+        cargo_sha256="15de5c02158db9003abc29cc0722f81265a498cc8521059d1ecb7d6011ec7c7d",
+        rust_std_sha256="df0f45c8a0f239a63492ffe791c82ea87087f0d06191934ee5d49be56fa2b7a7",
+        miri_sha256="81e41dd84d00014adc84b86bdc5bfb1cdd95248ef661b6ac3fda20896d43f5d9",
     ),
     "aarch64-unknown-linux-gnu": NightlyTarballSpec(
         triple="aarch64-unknown-linux-gnu",
-        rustc_sha256="f2f1e647de133aa2af165045bf079b40b98b92255f98937bc4c808c72251b4e8",
-        cargo_sha256="2e938d426b8898deee36a9611778be2c027e05a279f5199d1f9f1745dc819eb1",
-        rust_std_sha256="f9468645868b8f5da4b61de754ce9fe8ce2dcff5f160b75aceec119eb89f4900",
-        miri_sha256="d8e4773d29adc8dfe945321f8a758d0da43e01ea22bf6bdffe3319b17b9e193b",
+        rustc_sha256="2605f600ce6140e39852235776f4812ab4f138d6bcdce4beaf4f134b9961975c",
+        cargo_sha256="1a7791956aff24229d98ff9ebe809c799c210b30cf617f41dad1655694c2dfb0",
+        rust_std_sha256="5e9aabeb21845a20f5fb76da9a6a34f4811358f5c93d80d0a99242e7f627ada6",
+        miri_sha256="5cdbfb2d58d16b5da1e0b8a97fa56cd268f21307f787d65092bdaa914460295c",
     ),
     "aarch64-apple-darwin": NightlyTarballSpec(
         triple="aarch64-apple-darwin",
-        rustc_sha256="35ec304e16249206a5f6119e986d566ac59a808971430604408f2a83d15774f5",
-        cargo_sha256="b886c1f325448ba318a2bdecad4a7341b325560fd98f6102ac499d1b6489bbaa",
-        rust_std_sha256="f352cdb675c2ecc436c6afd9d11fbd1c0de6e792c8d6613840fb79ec9fae3abe",
-        miri_sha256="e58f750604e760affb3efb6d32db5614e66c36abf4399ca559a417df66c04a74",
+        rustc_sha256="39de7d39c7727ff05d251835e5afbc49e78ad9baddec8fa5ae58e704a7d8078f",
+        cargo_sha256="7e79690ab275d96750a361f2377ab96c6ac359b1ad9925dd0817dfa4aafd09e7",
+        rust_std_sha256="f8e974dd07e4da6c253cafe0975d32a9def2bf645267865c3889fb032b0a21cb",
+        miri_sha256="bfc446c58c96c09e5dd09f8595702944bc1bc54d7052154282995bf883cb54bb",
     ),
 }
 

@@ -37,7 +37,7 @@ plus an orthogonal first-party layer for SPARK Ada and specialized Rust sysroots
 | **Tier 1: Native ABI & Compilers** | `conda-forge` (`pixi.toml` `[feature.*.dependencies]`) | `pixi.lock` (SHA-256) | `python`, `numpy`, `scipy`, `gtest`, `benchmark`, 10 LLVM/Clang/`libcxx*` pkgs, `cmake`, `ninja`, `ccache`, `actionlint`, `rust`, `rust-src`, `mise` |
 | **Tier 2: Official PyPI Wheels** | Pixi `[feature.*.pypi-dependencies]` & `pyproject.toml` | `pixi.lock` (SHA-256) + `check_pyproject_pixi_parity()` | Pure-Python & self-contained Rust/PyO3 libs (`cyclopts`, `httpx`, `structlog`, `polars`, `pydantic`, `pyyaml`, `mcp`, `plotly`, `markdownify`, `pymc`, `arviz-*`, `nutpie`) and `py3-none-*` / `cp315` CLIs (`tombi`, `zizmor`, `gersemi`, `ruff`, `rumdl`, `prek`, `ty`, `basedpyright`, `deptry`, `pip-audit`, `marimo`, `pytest*`) |
 | **Tier 3: Non-PyPI Static CLIs** | Pixi-hosted MIT `mise` (`aqua:` backend, `mise.toml`) | `mise.lock` v5 (3-platform SHA-256 + GitHub Artifact Attestations) | `cargo-audit` (`0.23.0`), `cargo-deny` (`0.22.3`), `cargo-llvm-cov` (`0.9.4`) |
-| **Orthogonal First-Party Layer** | `scripts/lib/rust_dist.py` (`static.rust-lang.org`) & `scripts/ci/setup_alire.py` (`alr`) | Committed SHA-256 digests + 40-char `ALIRE_INDEX_COMMIT` + fail-closed `alire.lock` audit | Crubit `rustc-dev` + `1.101.0` sysroot, nightly Miri (`2026-12-01`), SPARK Ada 2022 (`gnat_native`, `gprbuild`, `gnatprove`, `sparklib`, `aunit`, `gnatformat_bin`) |
+| **Orthogonal First-Party Layer** | `scripts/lib/rust_dist.py` (`static.rust-lang.org`) & `scripts/ci/setup_alire.py` (`alr`) | Committed SHA-256 digests + 40-char `ALIRE_INDEX_COMMIT` + fail-closed `alire.lock` audit | Crubit `rustc-dev` + `1.101.0` sysroot, nightly Miri (`2026-12-30`), SPARK Ada 2022 (`gnat_native`, `gprbuild`, `gnatprove`, `sparklib`, `aunit`, `gnatformat_bin`) |
 
 ## 3. Architectural Rationale by Research Scope (Issue #136)
 
@@ -55,7 +55,7 @@ plus an orthogonal first-party layer for SPARK Ada and specialized Rust sysroots
      `maturin` during `pixi install` in the `default` environment and requires `cargo`/`rustc` inside Pixi.
   4. **Hermetic separation for Crubit & Miri:** `scripts/lib/rust_dist.py` centralizes target-triple detection, HTTPS-only streaming downloads with retries,
      fail-closed SHA-256 verification, zip-slip/symlink-safe tar extraction, atomic JSON stamps, and `channel-rust-<version>.toml` manifest parsing for both
-     Crubit (`1.101.0` + `rustc-dev`, scoped `RUSTC_BOOTSTRAP=1` under `build/crubit/`) and Miri (pinned nightly `2026-12-01` under `build/miri/`).
+     Crubit (`1.101.0` + `rustc-dev`, scoped `RUSTC_BOOTSTRAP=1` under `build/crubit/`) and Miri (pinned nightly `2026-12-30` under `build/miri/`).
 - **Why `mise` `core:rust` was NOT adopted for Rust:** Upstream `jdx/mise` delegates `core:rust` to `rustup` (`RUSTUP_HOME`) and does not record per-platform
   tarball SHA-256 digests in `mise.lock`.
 - **Explicit Stable-Rust Contingency Trigger:** Migrate stable Rust off `conda-forge` onto `scripts/lib/rust_dist.py` (`channel-rust-<version>.toml`,
@@ -194,9 +194,11 @@ flowchart TD
 
 - **`pixi.toml` native 3-day cutoffs:** `[workspace.exclude-newer]` (`cutoff = "3d"`) and `[workspace.pypi-exclude-newer]` (`cutoff = "3d"`, supported by
   `requires-pixi = ">=0.86.0"`) enforce a 3-day release-age floor directly inside Pixi's conda and PyPI solvers, closing the transitive cooldown gap on
-  `pixi.lock` during weekly `lockFileMaintenance`. Temporary exemptions for already-locked Dec 28–29 releases (`mise`, `rust`/`rust-src`/`rust-std-*` with
-  explicit version+cutoff bounds; `gersemi`/`tombi` direct PyPI pins) can be pruned after `2027-01-01 02:00Z` via
-  `pixi workspace exclude-newer prune` and `pixi workspace exclude-newer unexempt --pypi gersemi tombi` (tracked in Issue #135).
+  `pixi.lock` during weekly `lockFileMaintenance`. Temporary exemptions for Dec 27–30 releases (`mise`, `rust`/`rust-src`/`rust-std-*` with explicit
+  version+cutoff bounds; `annotated-types`, `gersemi`, `httpcore2`, `httpx2`, `rumdl`, `sse-starlette`, `tombi`, `types-pyyaml`, `zizmor` PyPI exemptions) can
+  be pruned after `2027-01-02 09:00Z` via `pixi workspace exclude-newer prune` and
+  `pixi workspace exclude-newer unexempt --pypi annotated-types gersemi httpcore2 httpx2 rumdl sse-starlette tombi types-pyyaml zizmor` (tracked in
+  Issue #135).
 - **`mise.toml` native 3-day cutoff & attestations:** Enforces native `minimum_release_age = "3d"`, exact tool version pins (preventing `mise lock --bump`
   from bypassing cooldowns), `locked_require_checksum = true`, and lock-time GitHub Artifact Attestations (`github_attestations = true`).
 - **`renovate.json5` global 3-day cooldown + 4-day buffer:** Enforces global `minimumReleaseAge: "3 days"` across all managers, paired with a 24-hour safety
