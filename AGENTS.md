@@ -35,9 +35,10 @@ Run all tools via `pixi run` (versions pinned in `pixi.toml`, `mise.toml`, `pypr
   `systems_c`), Crubit FFI (`interop::crubit`), and 14 SPARK Ada 2022 Gold katas (`spark_katas`). Never recreate legacy `include/`/`tests/`, `lc_dsa`, or
   retired Go/Nebius tracks.
 - **Toolchain Sourcing & Exclusions:** `pixi.toml` owns 4 envs (local `default`; lean `ci-cpp`/`ci-rust`/`ci-spark` with `no-build = true`), `conda-forge`
-  ABI libs/compilers, and tasks; `pyproject.toml` owns PEP 621/735 (`uv_build`) and Python/lint config; Pixi-hosted `mise.toml`/`mise.lock` (`build/mise`)
-  pins `cargo-audit`, `cargo-deny`, `cargo-llvm-cov`; cooldowns live in Renovate/`mise.toml` (Pixi `exclude-newer` in #135). Keep `src/rust/crash_course`,
-  `src/rust/interop`, `examples/interop`, `test/rust/interop` excluded from root `Cargo.toml`.
+  ABI libs/compilers, native `3d` `[workspace.exclude-newer]`/`[workspace.pypi-exclude-newer]` cooldowns, and tasks; `pyproject.toml` owns PEP 621/735
+  (`uv_build`) and Python/lint config; Pixi-hosted `mise.toml`/`mise.lock` (`build/mise`, `3d` cooldown) pins `cargo-audit`, `cargo-deny`, `cargo-llvm-cov`;
+  `renovate.json5` enforces `3 days` global cooldown (`4 days` buffer on `pixi`/`pep621`/`pep723`/`mise`, `lockFileMaintenance` null). Keep
+  `src/rust/crash_course`, `src/rust/interop`, `examples/interop`, `test/rust/interop` excluded from root `Cargo.toml`.
 - **Local-Only Benchmarks:** `BUILD_BENCHMARKS` defaults to `OFF` in `CMakeLists.txt`; benchmarks NEVER run on CI (`.github/workflows/ci.yml`), and `data/`
   stays gitignored.
 - **MIT Zero-Copyleft & Pure SPARK:** Root `LICENSE` (`MIT`) forbids committing GPLv3 GNAT RTS sources; bare-metal ARM64 MMIO synthesizes its RTS under

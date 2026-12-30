@@ -54,5 +54,8 @@ This repository enforces automated security, cryptographic provenance, and suppl
     Miri `static.rust-lang.org` toolchains.
   - `scripts/ci/setup_alire.py` (`pixi run alire-setup`) pins an immutable 40-character `alire-index` commit SHA and audits `alire/alire.lock` fail-closed
     to reject mutable `/refs/heads/` branch origins or unhashed archives while preserving the MIT zero-copyleft boundary.
-- **Release-Age Cooldowns:** A 3-day supply-chain cooldown is enforced live in Renovate (`minimumReleaseAge: "3 days"`) and `mise.toml`
-  (`minimum_release_age = "3d"`), with Pixi-native `exclude-newer` and `pypi-exclude-newer` (`"3d"`) scheduled after `2026-12-31 15:00Z` in Issue #135.
+- **Release-Age Cooldowns:** Native 3-day supply-chain cooldowns are enforced live in `pixi.toml` (`[workspace.exclude-newer]` and
+  `[workspace.pypi-exclude-newer]`, `cutoff = "3d"`) and `mise.toml` (`minimum_release_age = "3d"`), paired with Renovate's global
+  `minimumReleaseAge: "3 days"` and 4-day safety buffer (`minimumReleaseAge: "4 days"` on `pixi`, `pep621`, `pep723`, and `mise`, with
+  `lockFileMaintenance.minimumReleaseAge: null`). Temporary Dec 28–29 exemptions in `pixi.toml` are prunable after `2027-01-01 02:00Z` via
+  `pixi workspace exclude-newer prune` (and `pixi workspace exclude-newer unexempt --pypi gersemi tombi`, tracked in Issue #135).

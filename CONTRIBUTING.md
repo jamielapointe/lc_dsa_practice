@@ -136,11 +136,14 @@ This guide covers the development workflow, security policies, dependency mainte
 
 ## Automated dependency maintenance
 
-Renovate (`renovate.json5`) enforces a 3-day release-age cooldown (`minimumReleaseAge: "3 days"`) and opens grouped pull requests before 6:00 AM on Mondays
-(Pacific): `github-actions`, `pre-commit-hooks` (with `renovatebot/pre-commit-hooks` split to monthly `renovate-pre-commit-hook`), `pixi-dependencies`
-(including PEP 723 scripts), `cargo-dependencies`, `mise-cli-tools` (updating `mise.toml` and `mise.lock` natively via `MISE_SAFE=1`, including the
-`rustsec/rustsec` `cargo-audit/v*` override), Alire custom managers (`alire-project/alire`, pinned `alire-index` SHA, `GNAT-FSF-builds`, and `AdaCore/aunit`),
-and weekly `lockFileMaintenance` (`pixi.lock`). Native 3-day release-age enforcement is live in `mise.toml` (`minimum_release_age = "3d"`); enabling
-Pixi-native `exclude-newer` / `pypi-exclude-newer` (`"3d"`) is tracked in Issue #135 (scheduled post-`2026-12-31 15:00Z`). See
+Renovate (`renovate.json5`) enforces a 3-day global release-age cooldown (`minimumReleaseAge: "3 days"`) plus a 4-day safety buffer
+(`minimumReleaseAge: "4 days"` on `pixi`, `pep621`, `pep723`, and `mise`) to eliminate 72-hour timestamp-skew races against native solver cutoffs, and opens
+grouped pull requests before 6:00 AM on Mondays (Pacific): `github-actions`, `pre-commit-hooks` (with `renovatebot/pre-commit-hooks` split to monthly
+`renovate-pre-commit-hook`), `pixi-dependencies` (including PEP 723 scripts), `cargo-dependencies`, `mise-cli-tools` (updating `mise.toml` and `mise.lock`
+natively via `MISE_SAFE=1`, including the `rustsec/rustsec` `cargo-audit/v*` override), Alire custom managers (`alire-project/alire`, pinned `alire-index`
+SHA, `GNAT-FSF-builds`, and `AdaCore/aunit`), and weekly `lockFileMaintenance` (`pixi.lock`, keeping `minimumReleaseAge: null`). Native 3-day release-age
+enforcement is live in both `pixi.toml` (`[workspace.exclude-newer]` and `[workspace.pypi-exclude-newer]`, `cutoff = "3d"`) and `mise.toml`
+(`minimum_release_age = "3d"`); temporary exemptions for already-locked Dec 28–29 packages are prunable after `2027-01-01 02:00Z` via
+`pixi workspace exclude-newer prune` (and `pixi workspace exclude-newer unexempt --pypi gersemi tombi`, tracked in Issue #135). See
 [`docs/adr/0001-polyglot-toolchain-sourcing-policy.md`](docs/adr/0001-polyglot-toolchain-sourcing-policy.md) for the Upstream `conda-forge` PR vs. Local
 Decoupling decision policy. Check the Dependency Dashboard issue for pending updates and verify all CI matrix jobs before merging.
